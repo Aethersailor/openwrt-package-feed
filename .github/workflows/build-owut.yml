@@ -54,6 +54,7 @@ jobs:
           name: owut-apk
           path: ${{ runner.temp }}/owut-dist/*
           if-no-files-found: error
+          retention-days: 1
 
   publish:
     needs: build

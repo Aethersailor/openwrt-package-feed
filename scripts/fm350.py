@@ -6,31 +6,34 @@ from pathlib import Path
 import re
 from urllib.parse import urlencode
 
+from build_releases import REPOSITORY, next_revision, packaging_digest, require_release, tagged_release
 from feed_sources import VERSION_TAG, download, github_json, resolve_release, verified_asset
 
 
 UPSTREAM = "LianXia233/luci-app-fm350"
-BUILD_REPOSITORY = "Aethersailor/openwrt-package-feed"
 PACKAGE = "luci-app-fm350"
 ARCH = "aarch64_generic"
 TAG_PREFIX = "fm350-generic-"
 MANIFEST = "build-info.json"
+# Existing FM350 Release tags encoded just the upstream APK digest.
+LEGACY_RECIPE = "46e51828fbf53dea1eb1744ced653dc32637e99c7a1b148b4001583a953f8134"
 
 
-def latest_build():
-    releases = github_json(BUILD_REPOSITORY, "releases?per_page=100")
-    return next(
-        (release for release in releases if not release["draft"] and release["tag_name"].startswith(TAG_PREFIX)),
-        None,
-    )
+def build_input(upstream):
+    for name, digest in upstream["assets"].items():
+        if match := re.fullmatch(r"luci-app-fm350-([0-9.]+)-r([0-9]+)\.apk", name):
+            recipe = packaging_digest("scripts/build-fm350.sh")
+            tag = TAG_PREFIX + digest.removeprefix("sha256:")
+            if recipe != LEGACY_RECIPE:
+                tag += "-" + recipe[:16]
+            return name, digest, match[1], int(match[2]), tag
+    raise ValueError(f"No {PACKAGE} APK in upstream release {upstream['tag']}")
 
 
-def resolve_build():
-    build = latest_build()
-    if build is None:
-        return None
-
-    source = {"repository": BUILD_REPOSITORY}
+def resolve_build(upstream):
+    _, digest, _, _, tag = build_input(upstream)
+    build = require_release(tag)
+    source = {"repository": REPOSITORY}
     assets = {asset["name"]: asset for asset in build["assets"] if asset["state"] == "uploaded"}
     info = json.loads(verified_asset(assets[MANIFEST], source))
     version = info["version"]
@@ -39,13 +42,13 @@ def resolve_build():
         raise ValueError(f"Invalid FM350 build identity in {build['tag_name']}")
     name = f"{PACKAGE}-{version}.apk"
     asset = assets[name]
-    if info["apk_digest"] != asset["digest"] or build["tag_name"] != TAG_PREFIX + info["upstream_digest"][7:]:
+    if info["apk_digest"] != asset["digest"] or digest != info["upstream_digest"]:
         raise ValueError(f"FM350 build manifest differs from {build['tag_name']}")
     if not re.fullmatch(r"[a-f0-9]{40}", info["source_commit"]):
         raise ValueError("Invalid FM350 source commit")
 
     release = {
-        "repository": BUILD_REPOSITORY,
+        "repository": REPOSITORY,
         "package": PACKAGE,
         "tag": tag,
         "assets": {name: asset["digest"]},
@@ -85,19 +88,15 @@ def main():
     catalog = json.loads((Path(__file__).resolve().parents[1] / "releases.json").read_text(encoding="utf-8"))
     source = next(source for source in catalog["releases"] if source["repository"] == UPSTREAM)
     release, assets = resolve_release(source)
-    for asset in assets:
-        if match := re.fullmatch(r"luci-app-fm350-([0-9.]+-r[0-9]+)\.apk", asset["name"]):
-            break
-    else:
-        raise ValueError(f"No {PACKAGE} APK in upstream release {release['tag']}")
-    digest = asset["digest"]
-    build_tag = TAG_PREFIX + digest[7:]
-    if (build := latest_build()) and build["tag_name"] == build_tag:
-        print(f"Upstream {asset['name']} is already built for {ARCH}.")
+    name, digest, base, upstream_revision, build_tag = build_input(release)
+    if tagged_release(build_tag):
+        print(f"Upstream {name} is already built for {ARCH}.")
         return
 
-    version = match[1]
-    commit, run_url = source_commit(asset, version)
+    asset = next(item for item in assets if item["name"] == name)
+    commit, run_url = source_commit(asset, f"{base}-r{upstream_revision}")
+    revision = next_revision(PACKAGE, base, upstream_revision)
+    version = f"{base}-r{revision}"
     info = {
         "version": version,
         "architecture": ARCH,

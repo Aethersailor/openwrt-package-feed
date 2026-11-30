@@ -11,10 +11,22 @@
 首次添加时，用 `root` 登录路由器后执行。以后刷新索引只需运行 `apk update`。
 
 ```sh
-base='https://aethersailor.github.io/openwrt-package-feed'
-wget -O /etc/apk/keys/aethersailor-feed.pem "$base/keys/aethersailor-feed.pem" &&
-  echo "$base/immortalwrt/apk/packages/$(apk --print-arch)/packages.adb" >> /etc/apk/repositories.d/customfeeds.list &&
+(
+  set -e
+  base='https://aethersailor.github.io/openwrt-package-feed'
+  key=/etc/apk/keys/aethersailor-feed.pem
+  list=/etc/apk/repositories.d/customfeeds.list
+  arch=$(apk --print-arch)
+  url="$base/immortalwrt/apk/packages/$arch/packages.adb"
+  tmp=$(mktemp "${key}.XXXXXX")
+  trap 'rm -f "$tmp"' EXIT
+  wget -O "$tmp" "$base/keys/aethersailor-feed.pem"
+  printf '%s  %s\n' '7f3c86c80ac9b37a41874c8739df14bae73a004b6725b64c3b257719e31cd184' "$tmp" | sha256sum -c -
+  chmod 644 "$tmp"
+  mv -f "$tmp" "$key"
+  grep -Fqx "$url" "$list" 2>/dev/null || printf '\n%s\n' "$url" >> "$list"
   apk update
+)
 ```
 
 以 Aurora 主题为例，查看可用版本和来源，然后安装。更新已安装的软件包时，可单独指定包名，例如 `apk upgrade luci-theme-aurora`。
@@ -296,6 +308,10 @@ DNS 转发服务及其 LuCI 管理界面。同步上游 OpenWrt 25.12 归档中�
 
 ## 同步与发布
 
-[软件源发布工作流](.github/workflows/publish-feed.yml) 每 30 分钟检查一次上游，也可手动运行。工作流比较 GitHub Release 提供的归档 SHA-256，同一个标签下替换的归档也会重新下载。重新发布时，校验值相同的归档复用线上已校验的 APK。工作流收录所配置 Release 或归档中的全部适用 APK，并按包内的包名、版本和架构生成索引。内容相同的 APK 按索引摘要存一份，各架构索引共享该文件。MosDNS 按上游 OpenWrt 25.12 归档文件名自动发现架构。工作流核对下载内容的 SHA-256，生成签名后的 `packages.adb` 和供 `owut` 读取的 `index.json`。校验失败时，线上继续提供上一次成功发布的内容。GitHub 的定时任务可能延后，公开仓库连续 60 天无活动时也可能暂停定时运行。
+[发布工作流](.github/workflows/publish-feed.yml) 每 6 小时检查一次上游。软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。[最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 
-上游 APK 同步时保留原包内容和版本号。FM350 的 `aarch64_generic` 构建工作流每 30 分钟检查上游，仅在 APK 的 SHA-256 变化时编译。蓝牙包组的定时构建已暂停，软件源继续提供已发布的版本。构建记录附有源码和 SDK 信息。许可证随各上游项目发布，对应源码和构建记录可从[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)查阅。
+发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
+
+FM350 每 6 小时检查上游，owut 每天检查一次。自建包按构建输入查找已有 Release，有可复用的产物就跳过 SDK 编译。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
+
+GitHub 可能在公开仓库连续 60 天无活动后停用定时任务。维护端在 GitHub Actions 之外每天运行一次 `python scripts/resume-schedules.py`，使用已登录的 GitHub CLI 查询状态，只恢复因不活跃而停用的发布、FM350 和 owut 工作流。查询不会触发构建。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)

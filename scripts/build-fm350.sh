@@ -29,6 +29,8 @@ mkdir -p "sdk/package/$package"
 curl --fail --silent --show-error --location --retry 3 \
     "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/$commit" |
     tar -xz --strip-components=1 -C "sdk/package/$package"
+sed -i -E "s/^PKG_RELEASE:=[0-9]+$/PKG_RELEASE:=${version##*-r}/" "sdk/package/$package/Makefile"
+grep -Fx "PKG_RELEASE:=${version##*-r}" "sdk/package/$package/Makefile"
 cp "sdk/package/$package/rust/Cargo.lock" cargo.lock
 
 rustup target add aarch64-unknown-linux-musl

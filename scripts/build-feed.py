@@ -3,9 +3,10 @@
 
 import argparse
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from hashlib import file_digest
+from concurrent.futures import ThreadPoolExecutor, wait
+from dataclasses import dataclass
 from html import escape
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -13,12 +14,13 @@ import re
 from shutil import copyfile, rmtree
 import subprocess
 import sys
+import tarfile
 import tempfile
-from urllib.error import HTTPError
 from urllib.parse import quote
 
 from bluetooth import resolve_build as resolve_bluetooth_build
-from feed_sources import VERSION_TAG, download, resolve_release, verified_asset
+from feed_sources import VERSION_TAG, download_to, resolve_release, verified_asset_to
+from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from fm350 import resolve_build as resolve_fm350_build
 from owut import resolve_build as resolve_owut_build
 
@@ -30,20 +32,12 @@ PUBLISHED_FEED = "https://aethersailor.github.io/openwrt-package-feed"
 PACKAGE_ROOT = Path("immortalwrt/apk/packages")
 PACKAGE_FILES = PACKAGE_ROOT / "files"
 PACKAGE_NAME_SPEC = f"../{PACKAGE_FILES.name}/" + '${name}-${hash}.apk'
+SOURCE_ERRORS = (ValueError, LookupError, TypeError, OSError, EOFError, HTTPException,
+                 tarfile.TarError, subprocess.CalledProcessError)
 
 
 def package_names(release):
     return [release["package"]] if "package" in release else release.get("packages", [])
-
-
-def published_state():
-    try:
-        return json.loads(download(f"{PUBLISHED_FEED}/release-state.json", {"Cache-Control": "no-cache"}))
-    except HTTPError as error:
-        if error.code != 404:
-            raise
-        return None
-
 
 
 def apk(site, *args, key=None):
@@ -67,12 +61,10 @@ def apk(site, *args, key=None):
 
 
 def stage_package(site, release, asset, source, raw):
-    archive = verified_asset(asset, source)
-
     with tempfile.NamedTemporaryFile(dir=raw, suffix=".apk", delete=False) as staged:
-        staged.write(archive)
-    temporary = Path(staged.name)
-    package = json.loads(apk(site, "adbdump", "--format", "json", f"/feed/.incoming/{temporary.name}"))["info"]
+        temporary = Path(staged.name)
+    verified_asset_to(asset, source, temporary)
+    package = json.loads(apk(site, "adbdump", "--format", "json", f"/feed/{temporary.relative_to(site)}"))["info"]
     name, version, arch = package["name"], package["version"], package["arch"]
     expected_names = package_names(release)
     if expected_names and name not in expected_names:
@@ -189,10 +181,10 @@ def stage_source_archive(site, release, source):
     headers = {"Authorization": f"Bearer {os.environ[source['read_token_env']]}"}
     destination = site / source_archive_path(release)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_bytes(download(url, headers))
+    download_to(url, destination, headers)
 
 
-def write_site_home(site, releases, feeds):
+def write_site_home(site, releases, feeds, failed):
     release_links = []
     for item in releases:
         repo, tag = item["repository"], item["tag"]
@@ -226,17 +218,331 @@ def write_site_home(site, releases, feeds):
             f' · <a href="{escape(relative)}/index.json">版本索引</a></li>'
         )
     feed_links_html = "\n".join(feed_links)
+    stale = {release["source_id"]: release["tag"] for release in releases}
+    failures_html = ""
+    if failed:
+        items = "".join(f'<li>{escape(name)} · {escape(stale.get(name, "尚无已发布版本"))}</li>' for name in sorted(failed))
+        failures_html = f'<h2>上次发布时等待恢复的来源</h2><ul>{items}</ul>\n'
     (site / "index.html").write_text(
         '<!doctype html>\n<html lang="zh-CN">\n<meta charset="utf-8">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<title>Aethersailor OpenWrt Package Feed</title>\n'
         '<h1>Aethersailor OpenWrt Package Feed</h1>\n'
         '<p><a href="https://github.com/Aethersailor/openwrt-package-feed#readme">安装说明</a>'
-        ' · <a href="keys/aethersailor-feed.pem">签名公钥</a></p>\n'
-        f'<h2>软件发布与对应源码</h2>\n<ul>\n{releases_html}\n</ul>\n'
+        ' · <a href="keys/aethersailor-feed.pem">签名公钥</a>'
+        ' · <a href="https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml">最近同步检查</a></p>\n'
+        f'{failures_html}<h2>软件发布与对应源码</h2>\n<ul>\n{releases_html}\n</ul>\n'
         f'<h2>按架构浏览软件源</h2>\n<ul>\n{feed_links_html}\n</ul>\n</html>\n',
         encoding="utf-8",
     )
+
+
+@dataclass
+class Source:
+    id: str
+    config: dict
+    previous: dict | None
+    release: dict | None = None
+    assets: list | None = None
+    failed: bool = False
+    entries: list | None = None
+    # Maps members of a verified upstream archive to their staged APKs.
+    archive_paths: dict | None = None
+
+    def fallback(self, error):
+        print(f"Source {self.id}: {error}; retrying next run", file=sys.stderr, flush=True)
+        self.failed = True
+        self.release = self.previous
+        self.entries = None
+        self.archive_paths = None
+
+
+def build_resolvers():
+    return {"fm350": resolve_fm350_build, "bluetooth": resolve_bluetooth_build, "owut": resolve_owut_build}
+
+
+def resolve_sources(previous, work):
+    old = {release["source_id"]: release for release in previous.get("releases", [])}
+    sources = []
+    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))["releases"]
+    for config in catalog:
+        repo = config["repository"]
+        source = Source(repo, config, old.get(repo))
+        try:
+            source.release, source.assets = resolve_release(config, previous=source.previous,
+                                                          feed_url=PUBLISHED_FEED, work_dir=work)
+            source.release["source_id"] = repo
+        except SOURCE_ERRORS as error:
+            source.fallback(error)
+        sources.append(source)
+
+    by_id = {source.id: source for source in sources}
+    for name, resolve in build_resolvers().items():
+        source_id = f"build:{name}"
+        source = Source(source_id, {"repository": "Aethersailor/openwrt-package-feed"}, old.get(source_id))
+        try:
+            result = resolve(by_id["LianXia233/luci-app-fm350"].release) if name == "fm350" else resolve()
+            if not result:
+                raise ValueError("no matching published build")
+            source.release, source.assets = result
+            source.release["source_id"] = source_id
+        except SOURCE_ERRORS as error:
+            source.fallback(error)
+        sources.append(source)
+    return sources
+
+
+def stage_source(site, source, raw, workers):
+    raw.mkdir(exist_ok=True)
+    owners, entries, archive_paths = {}, [], {}
+
+    def stage(asset):
+        return stage_package(site, source.release, asset, source.config, raw)
+
+    # Wait for every worker before deleting the directory on a failed source.
+    futures = [workers.submit(stage, asset) for asset in source.assets]
+    try:
+        for asset, future in zip(source.assets, futures):
+            staged = future.result()
+            path = place_package(raw, source.release, asset, staged, owners)
+            if path:
+                arch, name, version, _, _ = staged
+                entries.append((arch, name, version, path))
+                if "archive_key" in asset:
+                    archive_paths[asset["archive_key"]] = path
+        missing = set(package_names(source.release)) - {name for _, name, _, _ in entries}
+        if missing:
+            raise ValueError(f"Missing APKs: {sorted(missing)}")
+        if "source_commit" in source.release:
+            stage_source_archive(raw, source.release, source.config)
+        source.entries = entries
+        source.archive_paths = archive_paths
+    finally:
+        for future in futures:
+            future.cancel()
+        wait(futures)
+
+
+def restore_source(site, source, previous, workers):
+    stored = previous["packages"][source.id]
+    paths = {item["path"] for item in stored}
+    if "source_commit" in source.release:
+        relative = source_archive_path(source.release)
+        restore_file(site, PUBLISHED_FEED, relative, previous["snapshots"][relative])
+    futures = [workers.submit(restore_file, site, PUBLISHED_FEED, path, previous["blobs"][path]) for path in paths]
+    wait(futures)
+    for future in futures:
+        future.result()
+    source.entries = [(item["arch"], item["name"], item["version"], site / item["path"]) for item in stored]
+
+
+def logical_release(release):
+    if not release or "archives" not in release:
+        return release
+    archive = {k: v for k, v in release["archives"].items() if k not in ("paths", "published_digests")}
+    return {**release, "archives": archive}
+
+
+def current_state(sources, previous, fingerprint):
+    return {
+        "generator": fingerprint,
+        "package_name_spec": PACKAGE_NAME_SPEC,
+        "releases": [source.release for source in sources if source.release is not None],
+        "failed_sources": sorted(source.id for source in sources if source.failed),
+        "inputs": {s.id: previous.get("inputs", {}).get(s.id) if s.failed else fingerprint
+                   for s in sources if s.release is not None},
+    }
+
+
+def matches_previous(state, previous):
+    return (all(state[key] == previous.get(key) for key in ("generator", "package_name_spec", "inputs"))
+            and [logical_release(r) for r in state["releases"]]
+            == [logical_release(r) for r in previous.get("releases", [])])
+
+
+def report_health(sources):
+    failed = [s for s in sources if s.failed]
+    lines = [f"Checked {len(sources)} sources. {len(failed)} pending automatic retry."]
+    for source in failed:
+        serving = source.release["tag"] if source.release else "no published version"
+        lines.append(f"- {source.id} — {serving}")
+    message = "\n".join(lines)
+    print(message)
+    if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(summary, "a", encoding="utf-8") as output:
+            print(message, file=output)
+
+
+def claim_packages(sources, previous):
+    # Compare against last-good ownership before accepting changes. An update
+    # that overlaps an existing source must not evict that source's old APK.
+    def identities(entries):
+        return [(arch, name, version) for arch, name, version, *_ in entries]
+
+    def old_entries(source):
+        return [(p["arch"], p["name"], p["version"]) for p in previous.get("packages", {}).get(source.id, [])]
+
+    old = {s.id: old_entries(s) for s in sources}
+    owners = defaultdict(list)
+    for source in sources:
+        for arch, name, version in old[source.id]:
+            owners[name].append((source.id, arch, version))
+    for source in sources:
+        if source.entries is None:
+            continue
+        proposed = identities(source.entries)
+        conflict = None
+        for arch, name, version in proposed:
+            for owner, other_arch, other_version in owners[name]:
+                if owner == source.id:
+                    continue
+                if {owner, source.id} == {"LianXia233/luci-app-fm350", "build:fm350"}:
+                    continue
+                if (arch == other_arch and version == other_version) or (arch != other_arch and "noarch" in (arch, other_arch)):
+                    conflict = f"{name} conflicts with {owner} for {arch}"
+                    break
+            if conflict:
+                break
+        arches = defaultdict(set)
+        for arch, name, _ in proposed:
+            arches[name].add(arch)
+        if conflict or any("noarch" in group and len(group) > 1 for group in arches.values()):
+            source.fallback(conflict or "conflicting architecture-specific and noarch packages")
+            continue
+        for name in {n for _, n, _ in old[source.id]}:
+            owners[name] = [claim for claim in owners[name] if claim[0] != source.id]
+        for arch, name, version in proposed:
+            owners[name].append((source.id, arch, version))
+
+
+def collect_packages(site, sources, previous, workers):
+    feeds = defaultdict(list)
+    packages = {}
+    native_fm350 = set()
+    snapshots = {}
+    for index, source in enumerate(sources):
+        if not source.release:
+            continue
+        if source.entries is None:
+            try:
+                restore_source(site, source, previous, workers)
+            except SOURCE_ERRORS:
+                if source.failed:
+                    raise
+                # Cached bytes disappeared while upstream is available.
+                stage_source(site, source, site / ".incoming" / str(index), workers)
+        for arch, name, version, path in source.entries:
+            if source.id == "LianXia233/luci-app-fm350":
+                native_fm350.add((arch, name))
+            if source.id != "build:fm350" or (arch, name) not in native_fm350:
+                feeds[arch].append((name, version, path))
+        packages[source.id] = source.entries
+        if "source_commit" in source.release:
+            relative = source_archive_path(source.release)
+            staged = site / ".incoming" / str(index) / relative
+            if staged.is_file() and not source.failed:
+                (site / relative).parent.mkdir(parents=True, exist_ok=True)
+                staged.replace(site / relative)
+            snapshots[relative] = file_info(site / relative)
+    if not feeds:
+        raise ValueError("No packages available for publication")
+    add_shared_packages(feeds)
+    return feeds, packages, snapshots
+
+
+def publish(site, sources, previous, state, key, workers):
+    (site / PACKAGE_FILES).mkdir(parents=True, exist_ok=True)
+    feeds, packages, snapshots = collect_packages(site, sources, previous, workers)
+    public = site / "keys/aethersailor-feed.pem"
+    public.parent.mkdir()
+    subprocess.run(["openssl", "pkey", "-in", key, "-pubout", "-out", public], check=True)
+    if public.read_bytes() != (ROOT / "keys" / public.name).read_bytes():
+        raise ValueError("Signing secret does not match the published feed key")
+    published = {}
+    for arch, entries in sorted(feeds.items()):
+        index_packages(site, key, arch, entries, published)
+    # The native FM350 package can take over an architecture temporarily. Keep
+    # the verified supplemental binary available if upstream drops it again.
+    for _, name, _, path in packages.get("build:fm350", []):
+        if path not in published:
+            if path.parent == site / PACKAGE_FILES:
+                relative = path.relative_to(site)
+            else:
+                digest = file_info(path)["digest"].removeprefix("sha256:")
+                relative = PACKAGE_FILES / f"{name}-{digest}.apk"
+                copyfile(path, site / relative)
+            published[path] = relative
+    blobs = {p.as_posix(): file_info(site / p) for p in set(published.values())}
+    for source in sources:
+        if source.archive_paths:
+            archive = source.release["archives"]
+            archive.pop("published_digests", None)
+            for member, path in source.archive_paths.items():
+                relative = published[path].as_posix()
+                archive["paths"][member] = relative
+                if blobs[relative]["digest"] != source.release["assets"][member]:
+                    archive.setdefault("published_digests", {})[member] = blobs[relative]["digest"]
+        elif source.release and "archives" in source.release:
+            source.release["archives"] = source.previous["archives"]
+    state.update(
+        packages={source_id: [dict(arch=arch, name=name, version=version, path=published[p].as_posix())
+                              for arch, name, version, p in entries]
+                  for source_id, entries in packages.items()},
+        blobs=blobs, snapshots=snapshots,
+    )
+    rmtree(site / ".incoming")
+    write_site_home(site, state["releases"], feeds, state["failed_sources"])
+    state["retained"] = retain_previous(site, PUBLISHED_FEED, previous, blobs, state)
+    write_state(site, state, key)
+    size = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
+    print(f"Published candidate: {len(blobs)} unique APKs, {len(feeds)} signed indexes, {size:,} bytes")
+
+
+def build(output, force, work):
+    signing_key = os.environ.pop("APK_SIGNING_KEY", None)
+    public_key = ROOT / "keys/aethersailor-feed.pem"
+    previous = read_state(PUBLISHED_FEED, public_key, work)
+    sources = resolve_sources(previous, work)
+    fingerprint = generator_digest(ROOT, CATALOG)
+    state = current_state(sources, previous, fingerprint)
+    if not force and matches_previous(state, previous):
+        print("Published APKs already match the configured sources.")
+        report_health(sources)
+        return
+
+    if subprocess.run(["docker", "image", "inspect", APK_IMAGE], stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL).returncode:
+        subprocess.run(["docker", "pull", APK_IMAGE], check=True)
+    site = work / "site"
+    incoming = site / ".incoming"
+    incoming.mkdir(parents=True)
+    with ThreadPoolExecutor(max_workers=6) as workers:
+        for index, source in enumerate(sources):
+            if source.failed:
+                continue
+            same = logical_release(source.release) == logical_release(source.previous)
+            if (not force and same and previous.get("packages", {}).get(source.id)
+                    and previous.get("inputs", {}).get(source.id) == fingerprint):
+                continue
+            try:
+                stage_source(site, source, incoming / str(index), workers)
+            except SOURCE_ERRORS as error:
+                source.fallback(error)
+        claim_packages(sources, previous)
+        report_health(sources)
+        if not previous and any(s.failed for s in sources):
+            raise ValueError("Cannot bootstrap trusted state while configured sources are unavailable")
+        state = current_state(sources, previous, fingerprint)
+        if not force and matches_previous(state, previous):
+            print("No package changes to deploy.")
+            return
+        key = work / "private.pem"
+        key.touch(mode=0o600)
+        if not signing_key:
+            raise ValueError("APK_SIGNING_KEY is required to publish a changed feed")
+        key.write_text(signing_key.rstrip() + "\n", encoding="ascii")
+        publish(site, sources, previous, state, key, workers)
+    site.rename(output)
 
 
 def main():
@@ -244,92 +550,10 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--force", action="store_true", help="Rebuild an unchanged feed")
     args = parser.parse_args()
-
-    sources = json.loads(CATALOG.read_text(encoding="utf-8"))["releases"]
-    previous_state = None if args.force else published_state()
-    previous_archives = {
-        release["repository"]: release
-        for release in (previous_state or {}).get("releases", [])
-        if "archives" in release
-    }
-    resolved = [
-        resolve_release(source, previous=previous_archives.get(source["repository"]), feed_url=PUBLISHED_FEED)
-        for source in sources
-    ]
-    for resolve_build in (resolve_fm350_build, resolve_bluetooth_build, resolve_owut_build):
-        if build := resolve_build():
-            resolved.append(build)
-            sources.append({"repository": build[0]["repository"]})
-    releases = [release for release, _ in resolved]
-    state = {"package_name_spec": PACKAGE_NAME_SPEC, "releases": releases}
-    if state == previous_state:
-        print("Published APKs already match the configured sources.")
-        return
-
-    signing_key = os.environ.pop("APK_SIGNING_KEY")
-    subprocess.run(["docker", "pull", APK_IMAGE], check=True)
-    site = args.output.resolve()
-    site.mkdir(parents=True)
-    incoming = site / ".incoming"
-    incoming.mkdir()
-    packages = [
-        (release, asset, source)
-        for source, (release, assets) in zip(sources, resolved)
-        for asset in assets
-    ]
-    feeds = defaultdict(list)
-    archived_packages = []
-    published = {}
-    with ThreadPoolExecutor(max_workers=6) as workers:
-        staged = workers.map(
-            lambda item: stage_package(site, *item, incoming), packages
-        )
-        for (release, asset, _), package in zip(packages, staged):
-            if path := place_package(incoming, release, asset, package, published):
-                arch, name, version, _, _ = package
-                feeds[arch].append((name, version, path))
-                if key := asset.get("archive_key"):
-                    archived_packages.append((release, key, path))
-    expected = {name for release in releases for name in package_names(release)}
-    found = {name for entries in feeds.values() for name, _, _ in entries}
-    if missing := expected - found:
-        raise ValueError(f"Missing APKs for configured packages: {sorted(missing)}")
-    add_shared_packages(feeds)
-    (site / PACKAGE_FILES).mkdir(parents=True)
-
-    for source, release in zip(sources, releases):
-        if "source_commit" in release:
-            stage_source_archive(site, release, source)
-
-    (site / "keys").mkdir()
-    with tempfile.TemporaryDirectory(prefix="codex-apk-signing-") as private:
-        key = Path(private) / "feed.pem"
-        key.write_text(signing_key.rstrip() + "\n", encoding="ascii")
-        key.chmod(0o600)
-        subprocess.run(["openssl", "pkey", "-in", key, "-pubout",
-                        "-out", site / "keys" / "aethersailor-feed.pem"], check=True)
-        public_key = site / "keys" / "aethersailor-feed.pem"
-        if public_key.read_bytes() != (ROOT / "keys" / public_key.name).read_bytes():
-            raise ValueError("Signing secret does not match the published feed key")
-        published_files = {}
-        for arch, entries in sorted(feeds.items()):
-            index_packages(site, key, arch, entries, published_files)
-
-    archived_file_digests = {}
-    for release, key, path in archived_packages:
-        relative = published_files[path]
-        archive = release["archives"]
-        archive["paths"][key] = relative.as_posix()
-        if relative not in archived_file_digests:
-            with (site / relative).open("rb") as file:
-                archived_file_digests[relative] = "sha256:" + file_digest(file, "sha256").hexdigest()
-        digest = archived_file_digests[relative]
-        if digest != release["assets"][key]:
-            archive.setdefault("published_digests", {})[key] = digest
-    rmtree(incoming)
-    write_site_home(site, releases, feeds)
-    (site / "release-state.json").write_text(json.dumps(state, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(f"Published candidate: {len(set(published_files.values()))} unique APKs and {len(feeds)} signed indexes")
+    output = args.output.resolve()
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".apk-feed-", dir=output.parent) as temp:
+        build(output, args.force, Path(temp))
 
 
 if __name__ == "__main__":

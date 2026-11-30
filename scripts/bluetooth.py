@@ -1,18 +1,20 @@
-"""Plan Bluetooth builds and resolve the latest complete package set."""
+"""Keep serving the frozen Bluetooth r2 package set and retain its build inputs."""
 
-from hashlib import sha256
 import json
 import re
 
-from feed_sources import github_json, release_apks
+from build_releases import REPOSITORY, require_release, tagged_release
+from feed_sources import release_apks
 
 
-REPOSITORY = "Aethersailor/openwrt-package-feed"
-TAG_PREFIX = "bluetooth-"
+FROZEN_TAG = "bluetooth-af349573a06e4c87"
+PATCH_COMMIT = "45d5d88d49694ca51d80739818aa2271df8f2c12"
+PATCH_PATH = "patches/luci-app-bluetooth.patch"
+PATCH_SHA256 = "83ea1ca71b7bf6fa85f487587a75c9df5b16a4a9f02b572add8acea2d5d9a678"
 SOURCES = {
-    "luci-app-bluetooth": "sbwml/luci-app-bluetooth",
-    "bluez-alsa": "sbwml/package_new_bluez-alsa",
-    "expect": "sbwml/package_new_expect",
+    "luci-app-bluetooth": ("sbwml/luci-app-bluetooth", "75c09ba33a6544304cb3119e7d18ad5c239cbad0"),
+    "bluez-alsa": ("sbwml/package_new_bluez-alsa", "bcbd8aec17c5823a6afeba86267fb23f94e7f979"),
+    "expect": ("sbwml/package_new_expect", "afe85e918f5054b6b325f01c94a750170d7027cf"),
 }
 TARGETS = {
     "aarch64_generic": "rockchip/armv8",
@@ -22,20 +24,9 @@ TARGETS = {
 PACKAGES = (*SOURCES, "bluez-alsa-utils", "luci-i18n-bluetooth-zh-cn")
 
 
-def latest_build():
-    releases = github_json(REPOSITORY, "releases?per_page=100")
-    return max(
-        (release for release in releases if not release["draft"] and release["tag_name"].startswith(TAG_PREFIX)),
-        key=lambda release: release["published_at"],
-        default=None,
-    )
-
-
 def resolve_build():
-    build = latest_build()
-    if build is None:
-        return None
-    checksums, assets = release_apks({"repository": REPOSITORY}, build)
+    build = require_release(FROZEN_TAG)
+    checksums, assets = release_apks({"repository": REPOSITORY}, build, preserve_names=True)
     by_architecture = {arch: set() for arch in TARGETS}
     for name in checksums:
         arch, _, filename = name.partition("--")
@@ -56,22 +47,20 @@ def resolve_build():
 
 
 def main():
-    commits = {package: github_json(repo, "commits/main") for package, repo in SOURCES.items()}
-    sources = {
-        package: {"repository": repo, "commit": commits[package]["sha"]}
-        for package, repo in SOURCES.items()
-    }
-    digest = sha256(json.dumps(sources, sort_keys=True).encode()).hexdigest()
-    tag = TAG_PREFIX + digest[:16]
-    if (build := latest_build()) and build["tag_name"] == tag:
+    if tagged_release(FROZEN_TAG):
         return
-    date = commits["luci-app-bluetooth"]["commit"]["committer"]["date"]
-    release_date = date[:10].replace("-", "")
-    release_time = int(date[11:19].replace(":", ""))
     print(json.dumps({
-        "tag": tag,
-        "version": f"0.{release_date}.{release_time}",
-        "sources": sources,
+        "tag": FROZEN_TAG,
+        "version": "0.20260503.94414",
+        "release": 2,
+        "sources": {
+            name: {"repository": repo, "commit": commit}
+            for name, (repo, commit) in SOURCES.items()
+        },
+        "patch": {
+            "url": f"https://raw.githubusercontent.com/{REPOSITORY}/{PATCH_COMMIT}/{PATCH_PATH}",
+            "sha256": PATCH_SHA256,
+        },
         "targets": [{"arch": arch, "target": target} for arch, target in TARGETS.items()],
         "packages": PACKAGES,
     }))

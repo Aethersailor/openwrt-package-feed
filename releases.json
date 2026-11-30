@@ -29,7 +29,7 @@
     },
     {
       "repository": "LianXia233/luci-app-fm350",
-      "search_apk_releases": true
+      "search_apk_releases": "luci-app-fm350-[0-9.]+-r[0-9]+\\.apk"
     },
     {
       "repository": "ciwga/luci-app-argononev3-fancontrol"
