@@ -314,4 +314,4 @@ DNS 转发服务及其 LuCI 管理界面。同步上游 OpenWrt 25.12 归档中�
 
 FM350 每 6 小时检查上游，owut 每天检查一次。自建包按构建输入查找已有 Release，有可复用的产物就跳过 SDK 编译。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
 
-GitHub 可能在公开仓库连续 60 天无活动后停用定时任务。维护端在 GitHub Actions 之外每天运行一次 `python scripts/resume-schedules.py`，使用已登录的 GitHub CLI 查询状态，只恢复因不活跃而停用的发布、FM350 和 owut 工作流。查询不会触发构建。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+上游检查、构建、回归测试和 Pages 发布均使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流；届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
