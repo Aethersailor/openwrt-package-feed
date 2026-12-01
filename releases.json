@@ -65,6 +65,10 @@
       "repository": "YusDyr/luci-app-trafficctl"
     },
     {
+      "repository": "zzsj0928/luci-app-pushbot",
+      "apk_asset_pattern": "luci-(app-pushbot|i18n-pushbot-zh-cn)-[0-9.]+-r[0-9]+\\.apk"
+    },
+    {
       "repository": "smthdagg/luci-app-wificalling-gateway"
     },
     {
