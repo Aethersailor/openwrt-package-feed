@@ -18,7 +18,9 @@ import tarfile
 import tempfile
 from urllib.parse import quote
 
+from bark_crypto import UPSTREAM as BARK_CRYPTO_UPSTREAM, resolve_build as resolve_bark_crypto_build
 from bluetooth import resolve_build as resolve_bluetooth_build
+from build_releases import REPOSITORY
 from feed_sources import VERSION_TAG, download_to, resolve_release, verified_asset_to
 from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from fm350 import resolve_build as resolve_fm350_build
@@ -257,8 +259,14 @@ class Source:
         self.archive_paths = None
 
 
-def build_resolvers():
-    return {"fm350": resolve_fm350_build, "bluetooth": resolve_bluetooth_build, "owut": resolve_owut_build}
+def build_resolvers(by_id):
+    return {
+        "build:fm350": lambda: resolve_fm350_build(by_id["LianXia233/luci-app-fm350"].release),
+        "build:bluetooth": resolve_bluetooth_build,
+        "build:owut": resolve_owut_build,
+        # Preserve the source ID used by the signed feed for the previous APK.
+        REPOSITORY: lambda: resolve_bark_crypto_build(by_id[BARK_CRYPTO_UPSTREAM].release),
+    }
 
 
 def resolve_sources(previous, work):
@@ -277,11 +285,10 @@ def resolve_sources(previous, work):
         sources.append(source)
 
     by_id = {source.id: source for source in sources}
-    for name, resolve in build_resolvers().items():
-        source_id = f"build:{name}"
-        source = Source(source_id, {"repository": "Aethersailor/openwrt-package-feed"}, old.get(source_id))
+    for source_id, resolve in build_resolvers(by_id).items():
+        source = Source(source_id, {"repository": REPOSITORY}, old.get(source_id))
         try:
-            result = resolve(by_id["LianXia233/luci-app-fm350"].release) if name == "fm350" else resolve()
+            result = resolve()
             if not result:
                 raise ValueError("no matching published build")
             source.release, source.assets = result
