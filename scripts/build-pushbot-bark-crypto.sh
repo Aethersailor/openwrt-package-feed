@@ -26,8 +26,8 @@ curl -fsSL --retry 3 "https://codeload.github.com/zzsj0928/$package/tar.gz/$sour
     tar -xz --strip-components=1 -C "sdk/package/$package"
 
 cd sdk
-./scripts/feeds update -a
-./scripts/feeds install -a
+./scripts/feeds update base
+./scripts/feeds install -p base libopenssl
 cat > .config <<'EOF'
 CONFIG_TARGET_rockchip=y
 CONFIG_TARGET_rockchip_armv8=y
