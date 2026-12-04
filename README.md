@@ -248,6 +248,8 @@ DNS 转发服务及其 LuCI 管理界面。同步上游 OpenWrt 25.12 归档中�
 
 向 Bark、企业微信等渠道发送路由器告警、设备上下线通知和定时报告。同步上游发布的主包和简体中文 APK。主包保留插件内的在线更新功能，安装时会添加上游的 APK 签名公钥。[上游仓库](https://github.com/zzsj0928/luci-app-pushbot)
 
+使用 Bark 加密推送时，另装 `pushbot-bark-crypto`。本源同步上游 APK，并使用 ImmortalWrt SNAPSHOT SDK 构建 `aarch64_generic` 包。[加密组件上游仓库](https://github.com/zzsj0928/pushbot-bark-crypto)
+
 </details>
 
 <details>

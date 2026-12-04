@@ -69,6 +69,16 @@
       "apk_asset_pattern": "luci-(app-pushbot|i18n-pushbot-zh-cn)-[0-9.]+-r[0-9]+\\.apk"
     },
     {
+      "repository": "zzsj0928/pushbot-bark-crypto",
+      "apk_asset_pattern": "pushbot-bark-crypto-[0-9.]+-r[0-9]+_(?!aarch64_generic\\.apk)[a-z0-9_.-]+\\.apk"
+    },
+    {
+      "repository": "Aethersailor/openwrt-package-feed",
+      "search_apk_releases": "pushbot-bark-crypto-[0-9.]+-r[0-9]+\\.apk",
+      "apk_asset_pattern": "pushbot-bark-crypto-[0-9.]+-r[0-9]+\\.apk",
+      "apk_arch": "aarch64_generic"
+    },
+    {
       "repository": "smthdagg/luci-app-wificalling-gateway"
     },
     {
