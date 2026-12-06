@@ -329,13 +329,19 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 </details>
 
 <details>
+<summary>SmartDNS · <code>smartdns</code></summary>
+
+同步 OpenWrt 主线 SNAPSHOT 的 SmartDNS 本体、LuCI、简体中文包和独立的 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。 [构建仓库](https://github.com/Aethersailor/smartdns-openwrt-build)
+
+</details>
+
+<details>
 <summary>ImmortalWrt 稳定版补充包</summary>
 
 以下软件包原样同步自 ImmortalWrt 最新稳定版。安装时，`apk` 从已启用的 OpenWrt 软件源解析依赖。 [上游下载](https://downloads.immortalwrt.org/)
 
 | 功能 | 软件包 | 软件包架构 |
 | --- | --- | --- |
-| SmartDNS 网页面板 | `smartdns-ui` | `aarch64_generic`、`x86_64` |
 | CPU 调频 | `cpufreq`、`luci-app-cpufreq`、`luci-i18n-cpufreq-zh-cn` | `aarch64_generic` |
 | CPU 状态辅助 | `autocore` | `aarch64_generic` |
 | LuCI 内存清理 | `luci-app-ramfree`、`luci-i18n-ramfree-zh-cn` | `aarch64_generic` |

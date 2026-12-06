@@ -7,6 +7,10 @@
       "repository": "Aethersailor/Rule-Bot-Client"
     },
     {
+      "repository": "Aethersailor/smartdns-openwrt-build",
+      "apk_asset_pattern": "openwrt-snapshot-(?:(?:aarch64_generic|x86_64)-smartdns(?:-ui)?|x86_64-luci-(?:app-smartdns|i18n-smartdns-zh-cn))\\.apk"
+    },
+    {
       "repository": "anothaDev/luci-theme-vantage"
     },
     {
@@ -127,13 +131,6 @@
     {
       "packages": ["lua-periphery"],
       "feeds": {"aarch64_generic": "packages/aarch64_generic/packages"}
-    },
-    {
-      "packages": ["smartdns-ui"],
-      "feeds": {
-        "aarch64_generic": "packages/aarch64_generic/packages",
-        "x86_64": "packages/x86_64/packages"
-      }
     }
   ]
 }
