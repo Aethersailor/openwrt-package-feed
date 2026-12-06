@@ -38,6 +38,22 @@ apk policy luci-theme-aurora
 apk add luci-theme-aurora
 ```
 
+## FullCone
+
+FullCone 软件源适用于官方 OpenWrt 正式版和主线 SNAPSHOT，覆盖 `x86/64` 和 `rockchip/armv8`。套装会替换 `nftables-json` 和 `libnftnl11`。使用带 `@fullcone` 标签的索引后，需显式指定该标签才能选择套装中的替换包。
+
+1. 按前文安装本源的签名公钥。运行 `ubus call system board` 和 `apk list --installed --manifest kernel`，确认设备的固件版本、目标、revision 和完整内核包版本。
+2. 在[软件源首页的 FullCone 列表](https://aethersailor.github.io/openwrt-package-feed/#fullcone)中找到这四项均匹配的记录。将对应的完整 APK 索引 URL 加到 `/etc/apk/repositories.d/customfeeds.list`，格式为 `@fullcone 索引URL`。只保留一条与当前固件匹配的 FullCone 源。
+3. 刷新索引并安装套装。
+
+```sh
+apk update
+apk add kmod-nft-fullcone@fullcone libnftnl11@fullcone nftables-json@fullcone \
+    luci-app-fullcone@fullcone luci-i18n-fullcone-zh-cn@fullcone
+```
+
+发布器每 6 小时检查上游，每个目标同步最近 2 个正式版构建和 8 个 SNAPSHOT 构建。同一固件和 ABI 的构建按发布时间选用最新一批。固件升级后，按新的固件信息更换 FullCone 索引。规则启用、历史批次手动安装和回退见[上游说明](https://github.com/Aethersailor/openwrt-fullcone#openwrt-fullcone-nat)。
+
 ## 升级固件时保留插件
 
 Attended Sysupgrade 会把目标版本、设备型号和要保留的软件包清单提交给 ASU 服务。服务端使用目标固件对应的 ImageBuilder，从可用软件源解析依赖，并把软件包安装到新的升级镜像中。刷写时，`sysupgrade` 将备份列表中的配置恢复到新系统，软件包和配置分别通过镜像和备份保留。[ASU 构建实现](https://github.com/openwrt/asu/blob/de08b1dd64e4ed9ebc8413cd67e9459892708213/asu/build.py)

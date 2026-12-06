@@ -100,6 +100,13 @@
       "repository": "byizmysh/SWFence"
     }
   ],
+  "openwrt_fullcone": {
+    "repository": "Aethersailor/openwrt-fullcone",
+    "targets": {
+      "x86/64": "x86_64",
+      "rockchip/armv8": "aarch64_generic"
+    }
+  },
   "immortalwrt_stable": [
     {
       "packages": ["autocore"],

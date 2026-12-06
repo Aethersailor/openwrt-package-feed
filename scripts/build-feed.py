@@ -25,6 +25,7 @@ from build_releases import REPOSITORY
 from feed_sources import VERSION_TAG, download_to, resolve_release, verified_asset_to
 from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from fm350 import resolve_build as resolve_fm350_build
+from fullcone import discover_batches, index_path as fullcone_index_path, resolve_batch
 from immortalwrt_feed import resolve_immortalwrt_feed
 from owut import resolve_build as resolve_owut_build
 
@@ -83,7 +84,10 @@ def stage_package(site, release, asset, source, raw):
         raise ValueError(f"Unexpected package identity in {asset['name']}: {name} {version}")
     filename = Path(f"{name}-{version}.apk").name
     target_arch = asset.get("apk_arch") or source.get("apk_arch", arch)
-    if "build_architectures" in release:
+    if "apk_info" in asset:
+        if any(package.get(key) != value for key, value in asset["apk_info"].items()):
+            raise ValueError(f"APK metadata differs from its batch manifest: {asset['name']}")
+    elif "build_architectures" in release:
         target_arch, _, asset_filename = asset["name"].partition("--")
         if target_arch not in release["build_architectures"] or asset_filename != filename:
             raise ValueError(f"Unexpected build identity in {asset['name']}: {name} {version} {arch}")
@@ -150,10 +154,11 @@ def write_index(site, key, index_path, files):
         *(f"/feed/{package.relative_to(site).as_posix()}" for package in files), key=key)
 
 
-def index_packages(site, key, arch, entries, published_files):
-    path = PACKAGE_ROOT / arch
+def index_packages(site, key, path, arch, entries, published_files):
     directory = site / path
-    directory.mkdir()
+    directory.mkdir(parents=True)
+    package_files = path.parent / PACKAGE_FILES.name
+    (site / package_files).mkdir(exist_ok=True)
     index_path = f"/feed/{(path / 'packages.adb').as_posix()}"
     write_index(site, key, index_path, (package for _, _, package in entries))
     packages = json.loads(apk(site, "adbdump", "--format", "json", index_path))["packages"]
@@ -166,11 +171,11 @@ def index_packages(site, key, arch, entries, published_files):
         name = package["name"]
         staged = staged_paths[name, package["version"]]
         filename = Path(f"{name}-{package['hashes']}.apk").name
-        path = PACKAGE_FILES / filename
-        destination = site / path
+        relative = package_files / filename
+        destination = site / relative
         if not destination.exists():
             copyfile(staged, destination)
-        published_files[staged] = path
+        published_files[staged] = relative
         files.append(destination)
         sizes_match = sizes_match and destination.stat().st_size == package["file-size"]
 
@@ -198,8 +203,19 @@ def stage_source_archive(site, release, source):
 
 def write_site_home(site, releases, feeds, failed):
     release_links = []
+    fullcone_links = []
     for item in releases:
         repo, tag = item["repository"], item["tag"]
+        if batch := item.get("fullcone"):
+            url = f"https://github.com/{repo}/releases/tag/{quote(tag, safe='')}"
+            path = quote(fullcone_index_path(batch).as_posix())
+            label = f"OpenWrt {batch['version']} · {batch['target']} · {batch['revision']}"
+            fullcone_links.append(
+                f'<li>{escape(label)} · <code>{escape(batch["kernel"])}</code>'
+                f' · <a href="{escape(path)}/packages.adb">APK 索引</a>'
+                f' · <a href="{escape(url)}">上游发布</a></li>'
+            )
+            continue
         if "source_commit" in item:
             url = quote(source_archive_path(item))
             label = f"{repo.split('/')[-1]} {tag} 源码"
@@ -233,6 +249,13 @@ def write_site_home(site, releases, feeds, failed):
             f' · <a href="{escape(relative)}/index.json">版本索引</a></li>'
         )
     feed_links_html = "\n".join(feed_links)
+    fullcone_html = ""
+    if fullcone_links:
+        fullcone_html = (
+            '<h2 id="fullcone">FullCone</h2>\n'
+            '<p><a href="https://github.com/Aethersailor/openwrt-package-feed#fullcone">添加 FullCone 软件源</a></p>\n'
+            '<ul>\n' + "\n".join(fullcone_links) + '\n</ul>\n'
+        )
     stale = {release["source_id"]: release["tag"] for release in releases}
     failures_html = ""
     if failed:
@@ -247,7 +270,7 @@ def write_site_home(site, releases, feeds, failed):
         '<p><a href="https://github.com/Aethersailor/openwrt-package-feed#readme">安装说明</a>'
         ' · <a href="keys/aethersailor-feed.pem">签名公钥</a>'
         ' · <a href="https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml">最近同步检查</a></p>\n'
-        f'{failures_html}<h2>软件发布与对应源码</h2>\n<ul>\n{releases_html}\n</ul>\n'
+        f'{failures_html}{fullcone_html}<h2>软件发布与对应源码</h2>\n<ul>\n{releases_html}\n</ul>\n'
         f'<h2>按架构浏览软件源</h2>\n<ul>\n{feed_links_html}\n</ul>\n</html>\n',
         encoding="utf-8",
     )
@@ -281,6 +304,42 @@ def build_resolvers(by_id):
         # Preserve the source ID used by the signed feed for the previous APK.
         REPOSITORY: lambda: resolve_bark_crypto_build(by_id[BARK_CRYPTO_UPSTREAM].release),
     }
+
+
+def resolve_fullcone_sources(config, old):
+    previous = {release["tag"]: release for release in old.values() if "fullcone" in release}
+
+    def unavailable(releases, source_id, error):
+        for release in releases or [None]:
+            source = Source(release["source_id"] if release else source_id, config, release)
+            source.fallback(error)
+            yield source
+
+    try:
+        groups = list(discover_batches(config))
+    except SOURCE_ERRORS as error:
+        return list(unavailable(list(previous.values()), "fullcone", error))
+
+    sources = {}
+    for channel, target, items in groups:
+        if not items:
+            releases = [r for r in previous.values()
+                        if (r["fullcone"]["channel"], r["fullcone"]["target"]) == (channel, target)]
+            for source in unavailable(releases, f"fullcone:{channel}:{target}", "no published batch"):
+                sources[source.id] = source
+        for data, firmware in items:
+            tag = data["tag_name"]
+            last_good = previous.get(tag)
+            source = Source(last_good["source_id"] if last_good else f"fullcone:{tag}", config, last_good)
+            try:
+                source.release, source.assets = resolve_batch(config, data, channel, target, firmware)
+                source.id = f"fullcone:{fullcone_index_path(source.release['fullcone']).parent.name}"
+                source.previous = old.get(source.id)
+                source.release["source_id"] = source.id
+            except SOURCE_ERRORS as error:
+                source.fallback(error)
+            sources.setdefault(source.id, source)
+    return list(sources.values())
 
 
 def resolve_sources(previous, work):
@@ -320,6 +379,8 @@ def resolve_sources(previous, work):
         except SOURCE_ERRORS as error:
             source.fallback(error)
         sources.append(source)
+    if config := catalog.get("openwrt_fullcone"):
+        sources.extend(resolve_fullcone_sources(config, old))
     return sources
 
 
@@ -344,6 +405,11 @@ def stage_source(site, source, raw, workers):
         missing = set(package_names(source.release)) - {name for _, name, _, _ in entries}
         if missing:
             raise ValueError(f"Missing APKs: {sorted(missing)}")
+        if "fullcone" in source.release:
+            public_key = ROOT / "keys/openwrt-fullcone.pem"
+            copyfile(public_key, raw / public_key.name)
+            apk(site, "--keys-dir", f"/feed/{raw.relative_to(site).as_posix()}", "verify",
+                *(f"/feed/{path.relative_to(site).as_posix()}" for _, _, _, path in entries))
         if "source_commit" in source.release:
             stage_source_archive(raw, source.release, source.config)
         source.entries = entries
@@ -462,12 +528,14 @@ def collect_packages(site, sources, previous, workers):
                     raise
                 # Cached bytes disappeared while upstream is available.
                 stage_source(site, source, site / ".incoming" / str(index), workers)
+        packages[source.id] = source.entries
+        if "fullcone" in source.release:
+            continue
         for arch, name, version, path in source.entries:
             if source.id == "LianXia233/luci-app-fm350":
                 native_fm350.add((arch, name))
             if source.id != "build:fm350" or (arch, name) not in native_fm350:
                 feeds[arch].append((name, version, path))
-        packages[source.id] = source.entries
         if "source_commit" in source.release:
             relative = source_archive_path(source.release)
             staged = site / ".incoming" / str(index) / relative
@@ -482,7 +550,6 @@ def collect_packages(site, sources, previous, workers):
 
 
 def publish(site, sources, previous, state, key, workers):
-    (site / PACKAGE_FILES).mkdir(parents=True, exist_ok=True)
     feeds, packages, snapshots = collect_packages(site, sources, previous, workers)
     public = site / "keys/aethersailor-feed.pem"
     public.parent.mkdir()
@@ -491,7 +558,13 @@ def publish(site, sources, previous, state, key, workers):
         raise ValueError("Signing secret does not match the published feed key")
     published = {}
     for arch, entries in sorted(feeds.items()):
-        index_packages(site, key, arch, entries, published)
+        index_packages(site, key, PACKAGE_ROOT / arch, arch, entries, published)
+    fullcone_count = 0
+    for release in state["releases"]:
+        if batch := release.get("fullcone"):
+            entries = [(name, version, path) for _, name, version, path in packages[release["source_id"]]]
+            index_packages(site, key, fullcone_index_path(batch), batch["arch"], entries, published)
+            fullcone_count += 1
     # The native FM350 package can take over an architecture temporarily. Keep
     # the verified supplemental binary available if upstream drops it again.
     for _, name, _, path in packages.get("build:fm350", []):
@@ -526,7 +599,7 @@ def publish(site, sources, previous, state, key, workers):
     state["retained"] = retain_previous(site, PUBLISHED_FEED, previous, blobs, state)
     write_state(site, state, key)
     size = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
-    print(f"Published candidate: {len(blobs)} unique APKs, {len(feeds)} signed indexes, {size:,} bytes")
+    print(f"Published candidate: {len(blobs)} unique APKs, {len(feeds) + fullcone_count} signed indexes, {size:,} bytes")
 
 
 def build(output, force, work):
@@ -556,7 +629,7 @@ def build(output, force, work):
                 stage_source(site, source, incoming / str(index), workers)
             except SOURCE_ERRORS as error:
                 source.fallback(error)
-        claim_packages(sources, previous)
+        claim_packages([source for source in sources if not (source.release or {}).get("fullcone")], previous)
         report_health(sources)
         if not previous and any(s.failed for s in sources):
             raise ValueError("Cannot bootstrap trusted state while configured sources are unavailable")
