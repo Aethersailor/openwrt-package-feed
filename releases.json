@@ -102,13 +102,6 @@
   ],
   "immortalwrt_stable": [
     {
-      "packages": ["automount", "ntfs3-mount"],
-      "feeds": {
-        "aarch64_generic": "targets/rockchip/armv8/packages",
-        "x86_64": "targets/x86/64/packages"
-      }
-    },
-    {
       "packages": ["autocore"],
       "feeds": {"aarch64_generic": "targets/rockchip/armv8/packages"}
     },
