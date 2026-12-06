@@ -162,6 +162,13 @@ LuCI Attended Sysupgrade 和 `owut` 共用 `attendedsysupgrade.server.url`。Ope
 </details>
 
 <details>
+<summary>Argon · <code>luci-theme-argon</code></summary>
+
+同步原作者同一 Release 的主题和简中包 `luci-i18n-argon-config-zh-cn`。旧版独立设置插件的升级步骤见上游发布说明。 [上游发布](https://github.com/jerrykuku/luci-theme-argon/releases)
+
+</details>
+
+<details>
 <summary>Vantage · <code>luci-theme-vantage</code>、<code>luci-app-vantage</code></summary>
 
 LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分别为 `luci-i18n-vantage-theme-zh-cn` 和 `luci-i18n-vantage-zh-cn`。同步上游发布的 APK。[上游仓库](https://github.com/anothaDev/luci-theme-vantage)
@@ -303,6 +310,23 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 
 </details>
 
+<details>
+<summary>ImmortalWrt 稳定版补充包</summary>
+
+以下软件包原样同步自 ImmortalWrt 最新稳定版。安装时，`apk` 从已启用的 OpenWrt 软件源解析依赖。 [上游下载](https://downloads.immortalwrt.org/)
+
+| 功能 | 软件包 | 软件包架构 |
+| --- | --- | --- |
+| 磁盘自动挂载 | `automount`、`ntfs3-mount` | `aarch64_generic`、`x86_64` |
+| SmartDNS 网页面板 | `smartdns-ui` | `aarch64_generic`、`x86_64` |
+| 脚本同步 | `shellsync` | `aarch64_generic`、`x86_64` |
+| CPU 调频 | `cpufreq`、`luci-app-cpufreq`、`luci-i18n-cpufreq-zh-cn` | `aarch64_generic` |
+| CPU 状态辅助 | `autocore` | `aarch64_generic` |
+| LuCI 内存清理 | `luci-app-ramfree`、`luci-i18n-ramfree-zh-cn` | `aarch64_generic` |
+| Lua 外设访问库 | `lua-periphery` | `aarch64_generic` |
+
+</details>
+
 ## 常见问题
 
 | 现象 | 检查方法 |
@@ -320,6 +344,8 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 ## 同步与发布
 
 [发布工作流](.github/workflows/publish-feed.yml) 每 6 小时检查一次上游。AirPi、MT5700M 和 MosDNS 的上游产物文件名包含 OpenWrt 版本。发布器读取 OpenWrt 公布的最新稳定版，按上游命名匹配完整版本号或发行系列。 [OpenWrt 官方版本数据](https://downloads.openwrt.org/.versions.json)
+
+ImmortalWrt 补充包按其官方稳定版号滚动。发布器使用对应系列的官方公钥验证索引，并核对下载的 APK 与签名索引是否一致。 [ImmortalWrt 官方版本数据](https://downloads.immortalwrt.org/.versions.json) · [ImmortalWrt 官方公钥库](https://github.com/immortalwrt/keyring)
 
 软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。 [最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 

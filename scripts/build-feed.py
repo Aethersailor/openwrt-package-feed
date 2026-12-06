@@ -5,6 +5,7 @@ import argparse
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
+from functools import cache
 from html import escape
 from http.client import HTTPException
 import json
@@ -24,6 +25,7 @@ from build_releases import REPOSITORY
 from feed_sources import VERSION_TAG, download_to, resolve_release, verified_asset_to
 from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from fm350 import resolve_build as resolve_fm350_build
+from immortalwrt_feed import resolve_immortalwrt_feed
 from owut import resolve_build as resolve_owut_build
 
 
@@ -42,9 +44,17 @@ def package_names(release):
     return [release["package"]] if "package" in release else release.get("packages", [])
 
 
-def apk(site, *args, key=None):
+@cache
+def ensure_apk_image():
+    if subprocess.run(["docker", "image", "inspect", APK_IMAGE], stdout=subprocess.DEVNULL,
+                      stderr=subprocess.DEVNULL).returncode:
+        subprocess.run(["docker", "pull", APK_IMAGE], check=True)
+
+
+def apk(site, *args, key=None, network=False):
+    ensure_apk_image()
     command = [
-        "docker", "run", "--rm", "--network", "none",
+        "docker", "run", "--rm", "--network", "bridge" if network else "none",
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--mount", f"type=bind,source={site},target=/feed",
     ]
@@ -69,7 +79,7 @@ def stage_package(site, release, asset, source, raw):
     package = json.loads(apk(site, "adbdump", "--format", "json", f"/feed/{temporary.relative_to(site)}"))["info"]
     name, version, arch = package["name"], package["version"], package["arch"]
     expected_names = package_names(release)
-    if expected_names and name not in expected_names:
+    if name != asset.get("apk_name", name) or (expected_names and name not in expected_names):
         raise ValueError(f"Unexpected package identity in {asset['name']}: {name} {version}")
     filename = Path(f"{name}-{version}.apk").name
     target_arch = asset.get("apk_arch") or source.get("apk_arch", arch)
@@ -207,6 +217,9 @@ def write_site_home(site, releases, feeds, failed):
         elif "build_architectures" in item:
             url = f"https://github.com/{repo}/releases/tag/{tag}"
             label = item["packages"][0]
+        elif "apk_repository_url" in item:
+            url = item["apk_repository_url"]
+            label = f"ImmortalWrt {tag} · {item['source_id'].split(':', 1)[1]}"
         else:
             url = f"https://github.com/{repo}/releases/tag/{quote(tag, safe='')}"
             label = f"{repo.split('/')[-1]} {tag}"
@@ -273,14 +286,24 @@ def build_resolvers(by_id):
 def resolve_sources(previous, work):
     old = {release["source_id"]: release for release in previous.get("releases", [])}
     sources = []
-    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))["releases"]
-    for config in catalog:
+    catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
+    for config in catalog["releases"]:
         repo = config["repository"]
         source = Source(repo, config, old.get(repo))
         try:
             source.release, source.assets = resolve_release(config, previous=source.previous,
                                                           feed_url=PUBLISHED_FEED, work_dir=work)
             source.release["source_id"] = repo
+        except SOURCE_ERRORS as error:
+            source.fallback(error)
+        sources.append(source)
+
+    for config in catalog.get("immortalwrt_stable", []):
+        source_id = f"immortalwrt:{config['packages'][0]}"
+        source = Source(source_id, config, old.get(source_id))
+        try:
+            source.release, source.assets = resolve_immortalwrt_feed(config, work, apk)
+            source.release["source_id"] = source_id
         except SOURCE_ERRORS as error:
             source.fallback(error)
         sources.append(source)
@@ -518,9 +541,6 @@ def build(output, force, work):
         report_health(sources)
         return
 
-    if subprocess.run(["docker", "image", "inspect", APK_IMAGE], stdout=subprocess.DEVNULL,
-                      stderr=subprocess.DEVNULL).returncode:
-        subprocess.run(["docker", "pull", APK_IMAGE], check=True)
     site = work / "site"
     incoming = site / ".incoming"
     incoming.mkdir(parents=True)

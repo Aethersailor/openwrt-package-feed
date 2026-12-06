@@ -192,6 +192,8 @@ def resolve_release(source, *, previous=None, feed_url=None, work_dir=None):
     tag = data["tag_name"]
 
     release = {"repository": repo, "tag": tag}
+    if packages := source.get("packages"):
+        release["packages"] = packages
     if "apk_archive_pattern" in source:
         assets = uploaded_assets(data)
         apks, archive_state = bundled_apks(source, assets, previous or {}, feed_url, work_dir)
@@ -207,10 +209,10 @@ def resolve_release(source, *, previous=None, feed_url=None, work_dir=None):
 
 
 @cache
-def openwrt_stable_version():
-    version = json.loads(download("https://downloads.openwrt.org/.versions.json"))["stable_version"]
+def stable_version(download_root):
+    version = json.loads(download(f"{download_root}/.versions.json"))["stable_version"]
     if not isinstance(version, str) or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is None:
-        raise ValueError("OpenWrt downloads returned an invalid stable version")
+        raise ValueError(f"{download_root} returned an invalid stable version")
     return version
 
 
@@ -218,7 +220,7 @@ def resolve_openwrt_patterns(source):
     resolved = source.copy()
     for key in ("apk_asset_pattern", "apk_archive_pattern"):
         if (pattern := source.get(key)) and "{openwrt_stable_" in pattern:
-            version = openwrt_stable_version()
+            version = stable_version("https://downloads.openwrt.org")
             series = version.rsplit(".", 1)[0]
             resolved[key] = pattern.replace("{openwrt_stable_version}", re.escape(version)).replace(
                 "{openwrt_stable_series}", re.escape(series)

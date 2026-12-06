@@ -45,7 +45,7 @@ def generator_digest(root, catalog):
     digest = sha256()
     scripts = Path(__file__).parent
     modules = ("build-feed.py", "feed_state.py", "feed_sources.py", "build_releases.py",
-               "fm350.py", "bluetooth.py", "owut.py", "bark_crypto.py")
+               "fm350.py", "bluetooth.py", "owut.py", "bark_crypto.py", "immortalwrt_feed.py")
     inputs = [*(scripts / name for name in modules), catalog, root / "keys/aethersailor-feed.pem"]
     for path in inputs:
         content = path.read_text(encoding="utf-8").encode("utf-8")

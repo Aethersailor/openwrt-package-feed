@@ -16,6 +16,11 @@
       "repository": "itsmaiGe/luci-theme-7dollar"
     },
     {
+      "repository": "jerrykuku/luci-theme-argon",
+      "packages": ["luci-theme-argon", "luci-i18n-argon-config-zh-cn"],
+      "apk_asset_pattern": "luci-(theme-argon|i18n-argon-config-zh-cn)-[0-9.]+-r[0-9]+\\.apk"
+    },
+    {
       "repository": "vernesong/OpenClash",
       "package": "luci-app-openclash",
       "package_branch": "package",
@@ -93,6 +98,49 @@
     },
     {
       "repository": "byizmysh/SWFence"
+    }
+  ],
+  "immortalwrt_stable": [
+    {
+      "packages": ["automount", "ntfs3-mount"],
+      "feeds": {
+        "aarch64_generic": "targets/rockchip/armv8/packages",
+        "x86_64": "targets/x86/64/packages"
+      }
+    },
+    {
+      "packages": ["autocore"],
+      "feeds": {"aarch64_generic": "targets/rockchip/armv8/packages"}
+    },
+    {
+      "packages": ["cpufreq"],
+      "feeds": {"aarch64_generic": "packages/aarch64_generic/base"}
+    },
+    {
+      "packages": ["luci-app-cpufreq", "luci-i18n-cpufreq-zh-cn"],
+      "feeds": {"aarch64_generic": "packages/aarch64_generic/luci"}
+    },
+    {
+      "packages": ["luci-app-ramfree", "luci-i18n-ramfree-zh-cn"],
+      "feeds": {"aarch64_generic": "packages/aarch64_generic/luci"}
+    },
+    {
+      "packages": ["lua-periphery"],
+      "feeds": {"aarch64_generic": "packages/aarch64_generic/packages"}
+    },
+    {
+      "packages": ["shellsync"],
+      "feeds": {
+        "aarch64_generic": "packages/aarch64_generic/base",
+        "x86_64": "packages/x86_64/base"
+      }
+    },
+    {
+      "packages": ["smartdns-ui"],
+      "feeds": {
+        "aarch64_generic": "packages/aarch64_generic/packages",
+        "x86_64": "packages/x86_64/packages"
+      }
     }
   ]
 }
