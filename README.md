@@ -1,6 +1,8 @@
 # Aethersailor OpenWrt Package Feed
 
-为使用 APK 的 OpenWrt 和 ImmortalWrt 提供官方软件源尚未收录或更新滞后的软件包。本源由 Aethersailor 维护，可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
+本源是由 Aethersailor 维护的第三方 APK 软件源，面向官方 OpenWrt 主线 SNAPSHOT 和最新稳定版，补充官方源尚未收录或更新滞后的软件包。 [OpenWrt 官方下载](https://downloads.openwrt.org/)
+
+软件索引按架构发布并签名。采用兼容 APK 格式的固件可读取对应架构的索引。具体软件包能否安装取决于固件提供的依赖。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
 
 安装新软件包或升级指定软件包时，如果多个已启用的软件源提供同名包，`apk` 默认优先选择可满足依赖和版本约束的较高版本。添加软件源后，可用 `apk policy 包名` 查看各来源的候选版本。
 
@@ -51,7 +53,7 @@ apk add owut luci-app-attendedsysupgrade luci-i18n-attendedsysupgrade-zh-cn
 
 ### 让 ASU 服务使用本源
 
-路由器上的 `apk update` 成功后，ASU 服务仍需允许 ImageBuilder 访问本源。可通过 ASU 的 API 查看当前的 `server.repository_allow_list`。[OpenWrt ASU](https://sysupgrade.openwrt.org/api/v1/overview) · [ImmortalWrt ASU](https://sysupgrade.immortalwrt.org/api/v1/overview)
+路由器上的 `apk update` 成功后，ASU 服务仍需允许 ImageBuilder 访问本源。可通过 ASU 的 API 查看当前的 `server.repository_allow_list`。[OpenWrt ASU](https://sysupgrade.openwrt.org/api/v1/overview)
 
 要在固件升级时保留本源中的插件，请部署自建 ASU，并在服务端 `asu.toml` 的 `repository_allow_list` 中加入下列 URL 前缀。保留白名单中的其他条目。保存后重启 ASU 服务和构建进程，使新配置生效。[ASU 部署说明](https://github.com/openwrt/asu) · [白名单实现](https://github.com/openwrt/asu/blob/de08b1dd64e4ed9ebc8413cd67e9459892708213/asu/repositories.py)
 
@@ -111,7 +113,7 @@ owut install
 
 ### LuCI 会使用 repositories_mode 吗？
 
-LuCI Attended Sysupgrade 和 `owut` 共用 `attendedsysupgrade.server.url`。OpenWrt 和 ImmortalWrt 当前的 LuCI 页面自行向 ASU 提交请求，从 `owut` 配置中只读取根文件系统大小。启用 `repositories_mode=append` 后，请通过 `owut` 请求构建，它会提交额外软件源和公钥。[OpenWrt LuCI 源码](https://github.com/openwrt/luci/blob/85c7f60405d8f6dab5b2805151d9b334731ba0a3/applications/luci-app-attendedsysupgrade/htdocs/luci-static/resources/view/attendedsysupgrade/overview.js#L717-L746) · [ImmortalWrt LuCI 源码](https://github.com/immortalwrt/luci/blob/ad75cde88e694b511100576bfbe0a280e5efe6ef/applications/luci-app-attendedsysupgrade/htdocs/luci-static/resources/view/attendedsysupgrade/overview.js#L717-L746)
+LuCI Attended Sysupgrade 和 `owut` 共用 `attendedsysupgrade.server.url`。OpenWrt 当前的 LuCI 页面自行向 ASU 提交请求，从 `owut` 配置中只读取根文件系统大小。启用 `repositories_mode=append` 后，请通过 `owut` 请求构建，它会提交额外软件源和公钥。[OpenWrt LuCI 源码](https://github.com/openwrt/luci/blob/85c7f60405d8f6dab5b2805151d9b334731ba0a3/applications/luci-app-attendedsysupgrade/htdocs/luci-static/resources/view/attendedsysupgrade/overview.js#L717-L746)
 
 ## 收录软件包
 
@@ -155,14 +157,14 @@ LuCI Attended Sysupgrade 和 `owut` 共用 `attendedsysupgrade.server.url`。Ope
 <details>
 <summary>7Dollar · <code>luci-theme-7dollar</code></summary>
 
-提供卡片式首页、分组菜单和深浅色模式的 LuCI 主题。同步上游为 OpenWrt 25.12 发布的通用 APK。[上游仓库](https://github.com/itsmaiGe/luci-theme-7dollar)
+提供卡片式首页、分组菜单和深浅色模式的 LuCI 主题。同步上游发布的通用 APK。[上游仓库](https://github.com/itsmaiGe/luci-theme-7dollar)
 
 </details>
 
 <details>
 <summary>Vantage · <code>luci-theme-vantage</code>、<code>luci-app-vantage</code></summary>
 
-LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分别为 `luci-i18n-vantage-theme-zh-cn` 和 `luci-i18n-vantage-zh-cn`。上游 APK 面向 OpenWrt 25.12 构建。[上游仓库](https://github.com/anothaDev/luci-theme-vantage)
+LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分别为 `luci-i18n-vantage-theme-zh-cn` 和 `luci-i18n-vantage-zh-cn`。同步上游发布的 APK。[上游仓库](https://github.com/anothaDev/luci-theme-vantage)
 
 </details>
 
@@ -204,28 +206,28 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 <details>
 <summary>Hiveton H5000M 风扇控制 · <code>luci-app-h5000m-fancontrol</code></summary>
 
-在 LuCI 中查看温度并设置风扇曲线。同步上游 OpenWrt 25.12 APK 和简体中文包，适用于提供 `pwm-fan` 控制节点的 H5000M。固件保留设备树中的主动散热映射时，内核仍会参与调速。[上游仓库](https://github.com/FAN789/luci-app-h5000m-fancontrol)
+在 LuCI 中查看温度并设置风扇曲线。同步上游发布的 APK 和简体中文包，适用于提供 `pwm-fan` 控制节点的 H5000M。固件保留设备树中的主动散热映射时，内核仍会参与调速。[上游仓库](https://github.com/FAN789/luci-app-h5000m-fancontrol)
 
 </details>
 
 <details>
 <summary>AirPi AP3000M 风扇控制 · <code>luci-app-airpi-fancontrol</code></summary>
 
-在 LuCI 中设置 AP3000M 的风扇曲线。同步上游 OpenWrt 25.12 的应用和 `kmod-airpi-gpio-fan`。搭载 8 GB eMMC 的型号使用硬件 PWM，搭载 16 GB eMMC 的型号需要与固件内核匹配的驱动，请按上游说明确认。[上游仓库](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)
+在 LuCI 中设置 AP3000M 的风扇曲线。同步上游为 OpenWrt 当前稳定系列发布的应用和 `kmod-airpi-gpio-fan`。搭载 8 GB eMMC 的型号使用硬件 PWM，搭载 16 GB eMMC 的型号需要与固件内核匹配的驱动，请按上游说明确认。[上游仓库](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)
 
 </details>
 
 <details>
 <summary>鼎桥 MT5700M 模组管理 · <code>luci-app-mt5700m</code></summary>
 
-在 LuCI 中管理 MT5700M 5G 模组的拨号、频段和短信。同步上游 OpenWrt 25.12 发布归档中的应用、简体中文包和 `mt5700m-transport`。三个包位于 `aarch64_cortex-a53` 索引。[上游仓库](https://github.com/FAN789/luci-app-mt5700m)
+在 LuCI 中管理 MT5700M 5G 模组的拨号、频段和短信。按 OpenWrt 最新稳定版的完整版本号选择上游发布归档，同步其中的应用、简体中文包和 `mt5700m-transport`。三个包位于 `aarch64_cortex-a53` 索引。[上游仓库](https://github.com/FAN789/luci-app-mt5700m)
 
 </details>
 
 <details>
 <summary>MosDNS · <code>mosdns</code>、<code>luci-app-mosdns</code></summary>
 
-DNS 转发服务及其 LuCI 管理界面。同步上游 OpenWrt 25.12 归档中的全部 APK，包括 LuCI、简体中文包和 `geo2txt`、`v2ray-geoip`、`v2ray-geosite`，覆盖上游 25.12 归档提供的所有架构。[上游仓库](https://github.com/sbwml/luci-app-mosdns)
+DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定系列发布的全部 APK，包括 LuCI、简体中文包、`geo2txt`、`v2ray-geoip` 和 `v2ray-geosite`，覆盖上游归档提供的架构。[上游仓库](https://github.com/sbwml/luci-app-mosdns)
 
 </details>
 
@@ -317,7 +319,9 @@ DNS 转发服务及其 LuCI 管理界面。同步上游 OpenWrt 25.12 归档中�
 
 ## 同步与发布
 
-[发布工作流](.github/workflows/publish-feed.yml) 每 6 小时检查一次上游。软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。[最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
+[发布工作流](.github/workflows/publish-feed.yml) 每 6 小时检查一次上游。AirPi、MT5700M 和 MosDNS 的上游产物文件名包含 OpenWrt 版本。发布器读取 OpenWrt 公布的最新稳定版，按上游命名匹配完整版本号或发行系列。 [OpenWrt 官方版本数据](https://downloads.openwrt.org/.versions.json)
+
+软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。 [最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
 

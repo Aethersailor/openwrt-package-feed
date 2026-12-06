@@ -1,5 +1,6 @@
 """Resolve and verify the APKs from configured release sources."""
 
+from functools import cache
 import hashlib
 from http.client import IncompleteRead
 import json
@@ -184,6 +185,7 @@ def resolve_release(source, *, previous=None, feed_url=None, work_dir=None):
     if "package_branch" in source:
         return resolve_branch_package(source, api, headers)
 
+    source = resolve_openwrt_patterns(source)
     data = json.loads(download(f"{api}/releases/latest", headers))
     if package_pattern := source.get("search_apk_releases"):
         data = find_package_release(api, headers, data, re.compile(package_pattern))
@@ -202,6 +204,26 @@ def resolve_release(source, *, previous=None, feed_url=None, work_dir=None):
         commit = json.loads(download(f"{api}/commits/{quote(tag, safe='')}", headers))
         release["source_commit"] = commit["sha"]
     return release, apk_assets
+
+
+@cache
+def openwrt_stable_version():
+    version = json.loads(download("https://downloads.openwrt.org/.versions.json"))["stable_version"]
+    if not isinstance(version, str) or re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version) is None:
+        raise ValueError("OpenWrt downloads returned an invalid stable version")
+    return version
+
+
+def resolve_openwrt_patterns(source):
+    resolved = source.copy()
+    for key in ("apk_asset_pattern", "apk_archive_pattern"):
+        if (pattern := source.get(key)) and "{openwrt_stable_" in pattern:
+            version = openwrt_stable_version()
+            series = version.rsplit(".", 1)[0]
+            resolved[key] = pattern.replace("{openwrt_stable_version}", re.escape(version)).replace(
+                "{openwrt_stable_series}", re.escape(series)
+            )
+    return resolved
 
 
 def bundled_apks(source, assets, previous, feed_url, work_dir):

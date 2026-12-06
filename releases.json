@@ -43,17 +43,17 @@
     },
     {
       "repository": "LianXia233/luci-app-airpi3000m-fancontrol",
-      "apk_asset_pattern": ".+_openwrt-25\\.12\\.apk",
+      "apk_asset_pattern": ".+_openwrt-{openwrt_stable_series}\\.apk",
       "apk_arch": "aarch64_cortex-a53"
     },
     {
       "repository": "FAN789/luci-app-mt5700m",
-      "apk_archive_pattern": "mt5700m-v[0-9.]+-openwrt-25\\.12\\.[0-9]+-mediatek-filogic\\.tar\\.gz",
+      "apk_archive_pattern": "mt5700m-v[0-9.]+-openwrt-{openwrt_stable_version}-mediatek-filogic\\.tar\\.gz",
       "apk_arch": "aarch64_cortex-a53"
     },
     {
       "repository": "sbwml/luci-app-mosdns",
-      "apk_archive_pattern": "(?P<arch>[a-z0-9][a-z0-9_.-]+)-openwrt-25\\.12\\.tar\\.gz"
+      "apk_archive_pattern": "(?P<arch>[a-z0-9][a-z0-9_.-]+)-openwrt-{openwrt_stable_series}\\.tar\\.gz"
     },
     {
       "repository": "timsaya/openwrt-bandix"

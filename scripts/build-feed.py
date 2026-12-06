@@ -230,6 +230,7 @@ def write_site_home(site, releases, feeds, failed):
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
         '<title>Aethersailor OpenWrt Package Feed</title>\n'
         '<h1>Aethersailor OpenWrt Package Feed</h1>\n'
+        '<p>面向官方 OpenWrt 主线 SNAPSHOT 和最新稳定版的第三方 APK 软件源。软件索引按架构发布并签名。</p>\n'
         '<p><a href="https://github.com/Aethersailor/openwrt-package-feed#readme">安装说明</a>'
         ' · <a href="keys/aethersailor-feed.pem">签名公钥</a>'
         ' · <a href="https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml">最近同步检查</a></p>\n'
