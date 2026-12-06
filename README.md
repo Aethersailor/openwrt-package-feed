@@ -40,19 +40,21 @@ apk add luci-theme-aurora
 
 ## FullCone
 
-FullCone 软件源适用于官方 OpenWrt 正式版和主线 SNAPSHOT，覆盖 `x86/64` 和 `rockchip/armv8`。套装会替换 `nftables-json` 和 `libnftnl11`。使用带 `@fullcone` 标签的索引后，需显式指定该标签才能选择套装中的替换包。
+FullCone 软件源适用于官方 OpenWrt 正式版和主线 SNAPSHOT，覆盖 `x86/64` 和 `rockchip/armv8`。添加匹配的索引后，FullCone 版 `nftables-json` 和 `libnftnl11` 会和官方同名包一起参与 APK 选包。
 
 1. 按前文安装本源的签名公钥。运行 `ubus call system board` 和 `apk list --installed --manifest kernel`，确认设备的固件版本、目标、revision 和完整内核包版本。
-2. 在[软件源首页的 FullCone 列表](https://aethersailor.github.io/openwrt-package-feed/#fullcone)中找到这四项均匹配的记录。将对应的完整 APK 索引 URL 加到 `/etc/apk/repositories.d/customfeeds.list`，格式为 `@fullcone 索引URL`。只保留一条与当前固件匹配的 FullCone 源。
+2. 在[软件源首页的 FullCone 列表](https://aethersailor.github.io/openwrt-package-feed/#fullcone)中找到这四项均匹配的记录。将完整 APK 索引 URL 单独写入 `/etc/apk/repositories.d/customfeeds.list`。如果已经按旧说明添加了 `@fullcone` 前缀，删掉前缀并执行下一步，更新已安装的软件包条目。
 3. 刷新索引并安装套装。
 
 ```sh
 apk update
-apk add kmod-nft-fullcone@fullcone libnftnl11@fullcone nftables-json@fullcone \
-    luci-app-fullcone@fullcone luci-i18n-fullcone-zh-cn@fullcone
+apk add --upgrade kmod-nft-fullcone libnftnl11 nftables-json \
+    luci-app-fullcone luci-i18n-fullcone-zh-cn
 ```
 
 发布器每 6 小时检查上游，每个目标同步最近 2 个正式版构建和 8 个 SNAPSHOT 构建。同一固件和 ABI 的构建按发布时间选用最新一批。固件升级后，按新的固件信息更换 FullCone 索引。规则启用、历史批次手动安装和回退见[上游说明](https://github.com/Aethersailor/openwrt-fullcone#openwrt-fullcone-nat)。
+
+使用 `owut` 保留 FullCone 时，在自建 ASU 的 `repository_allow_list` 中加入 `https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/fullcone/`。按下文启用 `repositories_mode=append`，再用 `owut blob` 核对提交的 FullCone 索引是否对应目标固件的 revision 和内核 ABI。
 
 ## 升级固件时保留插件
 

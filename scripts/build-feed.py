@@ -154,7 +154,7 @@ def write_index(site, key, index_path, files):
         *(f"/feed/{package.relative_to(site).as_posix()}" for package in files), key=key)
 
 
-def index_packages(site, key, path, arch, entries, published_files):
+def index_packages(site, key, path, arch, entries, published_files, *, version_aliases=()):
     directory = site / path
     directory.mkdir(parents=True)
     package_files = path.parent / PACKAGE_FILES.name
@@ -163,6 +163,7 @@ def index_packages(site, key, path, arch, entries, published_files):
     write_index(site, key, index_path, (package for _, _, package in entries))
     packages = json.loads(apk(site, "adbdump", "--format", "json", index_path))["packages"]
     versions = {package["name"]: package["version"] for package in packages}
+    versions.update({alias: versions[name] for alias, name in version_aliases})
 
     staged_paths = {(name, version): path for name, version, path in entries}
     files = []
@@ -563,7 +564,9 @@ def publish(site, sources, previous, state, key, workers):
     for release in state["releases"]:
         if batch := release.get("fullcone"):
             entries = [(name, version, path) for _, name, version, path in packages[release["source_id"]]]
-            index_packages(site, key, fullcone_index_path(batch), batch["arch"], entries, published)
+            # owut and ASU manifests use libnftnl without the APK's ABI suffix.
+            index_packages(site, key, fullcone_index_path(batch), batch["arch"], entries, published,
+                           version_aliases=(("libnftnl", "libnftnl11"),))
             fullcone_count += 1
     # The native FM350 package can take over an architecture temporarily. Keep
     # the verified supplemental binary available if upstream drops it again.
