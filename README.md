@@ -62,11 +62,19 @@ Attended Sysupgrade 会把目标版本、设备型号和要保留的软件包清
 
 ### 安装升级工具
 
-`owut` 提供 SSH 命令，`luci-app-attendedsysupgrade` 提供 LuCI 中的「系统 → 值守式系统升级」页面。安装两种客户端及简体中文包。
+`owut` 提供 SSH 命令，`luci-app-attendedsysupgrade` 提供 LuCI 中的「系统 → 值守式系统升级」页面。使用本源的 `owut` 时，按前文安装签名公钥，再把与固件匹配的一个索引写入 `/etc/apk/repositories.d/customfeeds.list`。
+
+| 固件 | `owut` APK 索引 |
+| --- | --- |
+| OpenWrt 最新稳定版 | `https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/owut/release/packages.adb` |
+| OpenWrt 主线 SNAPSHOT | `https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/owut/snapshot/packages.adb` |
+
+刷新索引，查看 `owut` 候选版本，再安装或更新升级工具。
 
 ```sh
 apk update
-apk add owut luci-app-attendedsysupgrade luci-i18n-attendedsysupgrade-zh-cn
+apk policy owut
+apk add --upgrade owut luci-app-attendedsysupgrade luci-i18n-attendedsysupgrade-zh-cn
 ```
 
 ### 让 ASU 服务使用本源
@@ -76,7 +84,10 @@ apk add owut luci-app-attendedsysupgrade luci-i18n-attendedsysupgrade-zh-cn
 要在固件升级时保留本源中的插件，请部署自建 ASU，并在服务端 `asu.toml` 的 `repository_allow_list` 中加入下列 URL 前缀。保留白名单中的其他条目。保存后重启 ASU 服务和构建进程，使新配置生效。[ASU 部署说明](https://github.com/openwrt/asu) · [白名单实现](https://github.com/openwrt/asu/blob/de08b1dd64e4ed9ebc8413cd67e9459892708213/asu/repositories.py)
 
 ```toml
-repository_allow_list = ["https://aethersailor.github.io/openwrt-package-feed/immortalwrt/apk/packages/"]
+repository_allow_list = [
+    "https://aethersailor.github.io/openwrt-package-feed/immortalwrt/apk/packages/",
+    "https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/owut/",
+]
 ```
 
 查看路由器当前使用的 ASU 地址。
@@ -161,7 +172,7 @@ LuCI Attended Sysupgrade 和 `owut` 共用 `attendedsysupgrade.server.url`。Ope
 <details>
 <summary>OWUT · <code>owut</code></summary>
 
-向 ASU 请求构建固件，并下载、校验和安装镜像。本仓库构建通用 `noarch` APK，安装阶段直接调用 `sysupgrade`，避免配置备份耗时触发 `rpcd` 超时。通过独立的 `curl` 进程处理 ASU 请求，避免 `owut` 进程因混用不同版本的 `libubox` 而卡在读取概览、查询构建状态或下载镜像。[上游仓库](https://github.com/efahl/owut) · [构建工作流](.github/workflows/build-owut.yml)
+向 ASU 请求构建固件，并下载、校验和安装镜像。稳定版与主线 SNAPSHOT 分别跟随 OpenWrt 官方配方分支，使用对应 SDK 生成 `noarch` APK。安装阶段直接调用 `sysupgrade`，避免配置备份耗时触发 `rpcd` 超时。ASU 请求由独立的 `curl` 进程处理，避免 `owut` 因混用不同版本的 `libubox` 卡在读取概览、查询构建状态或下载镜像。[官方配方](https://github.com/openwrt/packages/tree/master/utils/owut) · [上游仓库](https://github.com/efahl/owut) · [构建工作流](.github/workflows/build-owut.yml)
 
 </details>
 
@@ -373,6 +384,6 @@ ImmortalWrt 补充包按其官方稳定版号滚动。发布器使用对应系�
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
 
-FM350 每 6 小时检查上游，owut 每天检查一次。自建包按构建输入查找已有 Release，有可复用的产物就跳过 SDK 编译。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
+FM350 每 6 小时检查上游。`owut` 每天检查一次，稳定版按 OpenWrt 公布的最新稳定版选择配方分支和 SDK，主线 SNAPSHOT 跟随 `master` 配方分支。自建包按构建输入查找已有 Release，有可复用的产物就跳过 SDK 编译。`owut` 发布新包后触发签名索引更新。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
 
 上游检查、构建、回归测试和 Pages 发布均使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流；届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)

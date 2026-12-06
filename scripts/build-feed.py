@@ -27,6 +27,7 @@ from feed_state import file_info, generator_digest, read_state, restore_file, re
 from fm350 import resolve_build as resolve_fm350_build
 from fullcone import discover_batches, index_path as fullcone_index_path, resolve_batch
 from immortalwrt_feed import resolve_immortalwrt_feed
+from owut import index_path as owut_index_path
 from owut import resolve_build as resolve_owut_build
 
 
@@ -43,6 +44,10 @@ SOURCE_ERRORS = (ValueError, LookupError, TypeError, OSError, EOFError, HTTPExce
 
 def package_names(release):
     return [release["package"]] if "package" in release else release.get("packages", [])
+
+
+def has_dedicated_index(release):
+    return "fullcone" in release or "owut_channel" in release
 
 
 @cache
@@ -223,9 +228,14 @@ def write_site_home(site, releases, feeds, failed):
         elif "build_tag" in item:
             url = f"https://github.com/{repo}/releases/tag/{item['build_tag']}"
             label = f"{item['package']} {tag} ({item['architecture']})"
+            index_link = ""
+            if channel := item.get("owut_channel"):
+                label = f"owut {tag} · OpenWrt {item['openwrt_version']}"
+                path = owut_index_path(channel).as_posix()
+                index_link = f' · <a href="{escape(path)}/packages.adb">APK 索引</a>'
             release_links.append(
                 f'<li><a href="{escape(url)}">{escape(label)}</a>'
-                f' · <a href="{escape(item["build_source"])}">对应源码</a></li>'
+                f' · <a href="{escape(item["build_source"])}">对应源码</a>{index_link}</li>'
             )
             continue
         elif "package_commit" in item:
@@ -301,7 +311,9 @@ def build_resolvers(by_id):
     return {
         "build:fm350": lambda: resolve_fm350_build(by_id["LianXia233/luci-app-fm350"].release),
         "build:bluetooth": resolve_bluetooth_build,
-        "build:owut": resolve_owut_build,
+        # Keep the shared legacy APK until the first OpenWrt release build is available.
+        "build:owut": lambda: resolve_owut_build("release"),
+        "build:owut:snapshot": lambda: resolve_owut_build("snapshot"),
         # Preserve the source ID used by the signed feed for the previous APK.
         REPOSITORY: lambda: resolve_bark_crypto_build(by_id[BARK_CRYPTO_UPSTREAM].release),
     }
@@ -530,7 +542,7 @@ def collect_packages(site, sources, previous, workers):
                 # Cached bytes disappeared while upstream is available.
                 stage_source(site, source, site / ".incoming" / str(index), workers)
         packages[source.id] = source.entries
-        if "fullcone" in source.release:
+        if has_dedicated_index(source.release):
             continue
         for arch, name, version, path in source.entries:
             if source.id == "LianXia233/luci-app-fm350":
@@ -560,14 +572,20 @@ def publish(site, sources, previous, state, key, workers):
     published = {}
     for arch, entries in sorted(feeds.items()):
         index_packages(site, key, PACKAGE_ROOT / arch, arch, entries, published)
-    fullcone_count = 0
+    dedicated_count = 0
     for release in state["releases"]:
         if batch := release.get("fullcone"):
-            entries = [(name, version, path) for _, name, version, path in packages[release["source_id"]]]
             # owut and ASU manifests use libnftnl without the APK's ABI suffix.
-            index_packages(site, key, fullcone_index_path(batch), batch["arch"], entries, published,
-                           version_aliases=(("libnftnl", "libnftnl11"),))
-            fullcone_count += 1
+            path, arch = fullcone_index_path(batch), batch["arch"]
+            aliases = (("libnftnl", "libnftnl11"),)
+        elif channel := release.get("owut_channel"):
+            path, arch = owut_index_path(channel), release["architecture"]
+            aliases = ()
+        else:
+            continue
+        entries = [(name, version, apk_path) for _, name, version, apk_path in packages[release["source_id"]]]
+        index_packages(site, key, path, arch, entries, published, version_aliases=aliases)
+        dedicated_count += 1
     # The native FM350 package can take over an architecture temporarily. Keep
     # the verified supplemental binary available if upstream drops it again.
     for _, name, _, path in packages.get("build:fm350", []):
@@ -602,7 +620,7 @@ def publish(site, sources, previous, state, key, workers):
     state["retained"] = retain_previous(site, PUBLISHED_FEED, previous, blobs, state)
     write_state(site, state, key)
     size = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
-    print(f"Published candidate: {len(blobs)} unique APKs, {len(feeds) + fullcone_count} signed indexes, {size:,} bytes")
+    print(f"Published candidate: {len(blobs)} unique APKs, {len(feeds) + dedicated_count} signed indexes, {size:,} bytes")
 
 
 def build(output, force, work):
@@ -632,7 +650,7 @@ def build(output, force, work):
                 stage_source(site, source, incoming / str(index), workers)
             except SOURCE_ERRORS as error:
                 source.fallback(error)
-        claim_packages([source for source in sources if not (source.release or {}).get("fullcone")], previous)
+        claim_packages([source for source in sources if not has_dedicated_index(source.release or {})], previous)
         report_health(sources)
         if not previous and any(s.failed for s in sources):
             raise ValueError("Cannot bootstrap trusted state while configured sources are unavailable")
