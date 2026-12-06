@@ -95,7 +95,8 @@ for tree in "releases/$version" snapshots; do
     repo="$base/$tree"
     check_root="$work/check-${tree##*/}"
     mkdir "$check_root"
-    "$apk" --no-cache --allow-untrusted --arch "$arch" --root "$check_root" --initdb \
+    "$apk" --root "$check_root" --initdb --no-cache --arch "$arch" --repositories-file /dev/null add
+    "$apk" --no-cache --allow-untrusted --arch "$arch" --root "$check_root" \
         --repositories-file /dev/null \
         --repository "$repo/targets/$target/packages/packages.adb" \
         --repository "$repo/packages/$arch/base/packages.adb" \
