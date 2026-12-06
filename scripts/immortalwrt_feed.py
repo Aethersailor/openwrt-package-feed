@@ -1,47 +1,144 @@
-"""Resolve selected APKs from the signed ImmortalWrt stable repositories."""
+"""Build the feed's ImmortalWrt utilities from their upstream source trees."""
 
+import argparse
+from datetime import UTC, datetime
+from hashlib import sha256
+import json
+import re
 from pathlib import Path
-import tempfile
+from urllib.parse import urlencode
 
-from feed_sources import download, stable_version
-from feed_state import file_info
-
-
-DOWNLOADS = "https://downloads.immortalwrt.org"
-KEYRING = "https://raw.githubusercontent.com/immortalwrt/keyring/master/apk"
+from build_releases import REPOSITORY, next_revision, packaging_digest, require_release, tagged_release
+from feed_sources import download, github_json, stable_version, uploaded_assets, verified_asset
 
 
-def resolve_immortalwrt_feed(source, work, apk):
-    version = stable_version(DOWNLOADS)
-    series = version.rsplit(".", 1)[0]
-    keys = work / "immortalwrt-keys"
-    key = keys / f"immortalwrt-{series}.pem"
-    if not key.is_file():
-        keys.mkdir(exist_ok=True)
-        key.write_bytes(download(f"{KEYRING}/{key.name}"))
+DOWNLOADS = "https://downloads.openwrt.org"
+ARCHITECTURE = "aarch64_generic"
+TARGET = "rockchip/armv8"
+TITLE = "ImmortalWrt tools"
+SOURCE_TREES = {
+    "autocore": ("immortalwrt/immortalwrt", "package/emortal/autocore"),
+    "cpufreq": ("immortalwrt/immortalwrt", "package/emortal/cpufreq"),
+    "luci-app-cpufreq": ("immortalwrt/luci", "applications/luci-app-cpufreq"),
+    "luci-app-ramfree": ("immortalwrt/luci", "applications/luci-app-ramfree"),
+}
+TRANSLATIONS = {
+    "luci-app-cpufreq": "luci-i18n-cpufreq-zh-cn",
+    "luci-app-ramfree": "luci-i18n-ramfree-zh-cn",
+}
+MANIFEST = "build-info.json"
 
-    base = f"{DOWNLOADS}/releases/{version}"
-    packages = source["packages"]
-    assets, digests = [], {}
-    for arch, repository in source["feeds"].items():
-        output = Path(tempfile.mkdtemp(prefix="immortalwrt-", dir=work))
-        apk(work, "--no-cache", "--no-progress", "--timeout", "25", "--arch", arch,
-            "--keys-dir", f"/feed/{keys.name}", "--repositories-file", "/dev/null",
-            "--repository", f"{base}/{repository}/packages.adb", "fetch",
-            "--output", f"/feed/{output.name}", "--pkgname-spec", '${name}.apk',
-            *packages, network=True)
-        for package in packages:
-            path = output / f"{package}.apk"
-            digest = file_info(path)["digest"]
-            assets.append({
-                "name": path.name, "apk_name": package, "apk_arch": arch,
-                "local_path": str(path), "digest": digest,
-            })
-            digests[f"{arch}/{path.name}"] = digest
 
+def build_inputs():
+    sources = {}
+    for name, (repo, path) in SOURCE_TREES.items():
+        query = urlencode({"path": path, "per_page": 1})
+        commit = github_json(repo, f"commits?{query}")[0]["sha"]
+        if not re.fullmatch(r"[0-9a-f]{40}", commit):
+            raise ValueError(f"Invalid upstream commit for {repo}/{path}")
+        sources[name] = {"repository": repo, "path": path, "commit": commit}
     return {
-        "repository": "immortalwrt/immortalwrt",
-        "tag": version,
-        "apk_repository_url": base + "/",
-        "assets": digests,
-    }, assets
+        "openwrt_version": stable_version(DOWNLOADS),
+        "target": TARGET,
+        "architecture": ARCHITECTURE,
+        "sources": sources,
+        "packaging": packaging_digest("scripts/immortalwrt_feed.py", "scripts/build-immortalwrt-tools.sh"),
+    }
+
+
+def build_tag(inputs):
+    fingerprint = sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    return f"immortalwrt-tools-{fingerprint}"
+
+
+def package_versions(sources, revision):
+    now = datetime.now(UTC)
+    build_stamp = f"{now:%y.%j}.{int(now.timestamp()) % 86400:05d}"
+    versions = {}
+    for name, source in sources.items():
+        if name in TRANSLATIONS:
+            base = f"{build_stamp}~{source['commit'][:7]}"
+            versions[TRANSLATIONS[name]] = f"{base}-r{revision}"
+        else:
+            url = "https://raw.githubusercontent.com/{repository}/{commit}/{path}/Makefile".format(**source)
+            fields = dict(re.findall(
+                r"^PKG_(VERSION|RELEASE)\s*:?=\s*(\S+)\s*$",
+                download(url).decode(), re.MULTILINE,
+            ))
+            # These recipes currently put the upstream version in PKG_RELEASE.
+            base = fields.get("VERSION") or fields["RELEASE"]
+            if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", base):
+                raise ValueError(f"Unrecognized upstream version for {name}: {base}")
+        versions[name] = f"{base}-r{revision}"
+    return versions
+
+
+def resolve_immortalwrt_build():
+    inputs = build_inputs()
+    tag = build_tag(inputs)
+    release = require_release(tag)
+    source = {"repository": REPOSITORY}
+    assets = uploaded_assets(release)
+    info = json.loads(verified_asset(assets[MANIFEST], source))
+    expected = set(SOURCE_TREES) | set(TRANSLATIONS.values())
+    if (
+        info["inputs"] != inputs or info["build_tag"] != tag
+        or set(info["versions"]) != expected or set(info["packages"]) != expected
+    ):
+        raise ValueError(f"Incorrect build identity in {tag}")
+
+    groups = {}
+    for package, tree in inputs["sources"].items():
+        names = [package]
+        if package in TRANSLATIONS:
+            names.append(TRANSLATIONS[package])
+        selected = []
+        for name in names:
+            meta = info["packages"][name]
+            asset = assets[f"{name}.apk"]
+            if (
+                meta["version"] != info["versions"][name]
+                or meta["arch"] not in ("noarch", ARCHITECTURE)
+                or meta["digest"] != asset["digest"]
+            ):
+                raise ValueError(f"Unexpected APK identity for {name} in {tag}")
+            selected.append({
+                **asset,
+                "apk_name": name,
+                "apk_arch": ARCHITECTURE,
+                "apk_info": {"name": name, "version": meta["version"], "arch": meta["arch"]},
+            })
+        groups[package] = ({
+            **source,
+            "packages": names,
+            "tag": f"v{info['versions'][package]}",
+            "build_tag": tag,
+            "build_source": "https://github.com/{repository}/tree/{commit}/{path}".format(**tree),
+            "architecture": ARCHITECTURE,
+            "openwrt_version": inputs["openwrt_version"],
+            "assets": {asset["name"]: asset["digest"] for asset in selected},
+        }, selected)
+    return groups
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("plan", type=Path)
+    args = parser.parse_args()
+    inputs = build_inputs()
+    tag = build_tag(inputs)
+    if tagged_release(tag):
+        print(f"{tag} is already published.")
+        return
+    revision = next_revision(TITLE, "1", 1)
+    plan = {
+        "inputs": inputs,
+        "build_tag": tag,
+        "build_revision": revision,
+        "versions": package_versions(inputs["sources"], revision),
+    }
+    args.plan.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

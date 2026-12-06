@@ -111,22 +111,5 @@
       "rockchip/armv8": "aarch64_generic"
     }
   },
-  "immortalwrt_stable": [
-    {
-      "packages": ["autocore"],
-      "feeds": {"aarch64_generic": "targets/rockchip/armv8/packages"}
-    },
-    {
-      "packages": ["cpufreq"],
-      "feeds": {"aarch64_generic": "packages/aarch64_generic/base"}
-    },
-    {
-      "packages": ["luci-app-cpufreq", "luci-i18n-cpufreq-zh-cn"],
-      "feeds": {"aarch64_generic": "packages/aarch64_generic/luci"}
-    },
-    {
-      "packages": ["luci-app-ramfree", "luci-i18n-ramfree-zh-cn"],
-      "feeds": {"aarch64_generic": "packages/aarch64_generic/luci"}
-    }
-  ]
+  "immortalwrt_tools": true
 }

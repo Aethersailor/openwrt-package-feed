@@ -26,7 +26,7 @@ from feed_sources import VERSION_TAG, download_to, resolve_release, verified_ass
 from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from fm350 import resolve_build as resolve_fm350_build
 from fullcone import discover_batches, index_path as fullcone_index_path, resolve_batch
-from immortalwrt_feed import resolve_immortalwrt_feed
+from immortalwrt_feed import SOURCE_TREES as IMMORTALWRT_SOURCES, resolve_immortalwrt_build
 from owut import index_path as owut_index_path
 from owut import resolve_build as resolve_owut_build
 
@@ -227,7 +227,7 @@ def write_site_home(site, releases, feeds, failed):
             label = f"{repo.split('/')[-1]} {tag} 源码"
         elif "build_tag" in item:
             url = f"https://github.com/{repo}/releases/tag/{item['build_tag']}"
-            label = f"{item['package']} {tag} ({item['architecture']})"
+            label = f"{package_names(item)[0]} {tag} ({item['architecture']})"
             index_link = ""
             if channel := item.get("owut_channel"):
                 label = f"owut {tag} · OpenWrt {item['openwrt_version']}"
@@ -370,15 +370,22 @@ def resolve_sources(previous, work):
             source.fallback(error)
         sources.append(source)
 
-    for config in catalog.get("immortalwrt_stable", []):
-        source_id = f"immortalwrt:{config['packages'][0]}"
-        source = Source(source_id, config, old.get(source_id))
+    if catalog.get("immortalwrt_tools"):
         try:
-            source.release, source.assets = resolve_immortalwrt_feed(config, work, apk)
-            source.release["source_id"] = source_id
+            groups = resolve_immortalwrt_build()
+            build_error = None
         except SOURCE_ERRORS as error:
-            source.fallback(error)
-        sources.append(source)
+            build_error = error
+        for name in IMMORTALWRT_SOURCES:
+            # Keep source IDs so the signed feed can retain the last good APKs.
+            source_id = f"immortalwrt:{name}"
+            source = Source(source_id, {"repository": REPOSITORY}, old.get(source_id))
+            if build_error is None:
+                source.release, source.assets = groups[name]
+                source.release["source_id"] = source_id
+            else:
+                source.fallback(build_error)
+            sources.append(source)
 
     by_id = {source.id: source for source in sources}
     for source_id, resolve in build_resolvers(by_id).items():

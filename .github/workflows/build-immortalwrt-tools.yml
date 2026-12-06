@@ -1,0 +1,91 @@
+name: Build ImmortalWrt tools
+
+on:
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the built APKs and refresh the signed feed
+        type: boolean
+        default: false
+
+concurrency:
+  group: immortalwrt-tools-build
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve upstream source commits and OpenWrt SDK
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          plan="$RUNNER_TEMP/immortalwrt-tools.json"
+          python3 scripts/immortalwrt_feed.py "$plan"
+          if [[ -f "$plan" ]]; then
+            echo 'needed=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install SDK build dependencies
+        if: steps.check.outputs.needed == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential clang flex bison gawk gettext \
+            libncurses-dev libssl-dev python3-setuptools rsync unzip zlib1g-dev zstd
+      - name: Compile the six APKs and check official OpenWrt dependencies
+        if: steps.check.outputs.needed == 'true'
+        run: bash scripts/build-immortalwrt-tools.sh "$RUNNER_TEMP/immortalwrt-tools.json" "$RUNNER_TEMP/immortalwrt-tools-dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: upload
+        if: steps.check.outputs.needed == 'true'
+        with:
+          name: immortalwrt-tools
+          path: ${{ runner.temp }}/immortalwrt-tools-dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: needs.build.outputs.artifact != '' && (github.event_name == 'schedule' || inputs.publish)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: immortalwrt-tools
+          path: dist
+      - name: Publish the six APKs with their source commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          info=dist/build-info.json
+          tag=$(jq -er .build_tag "$info")
+          version=$(jq -er .inputs.openwrt_version "$info")
+          revision=$(jq -er .build_revision "$info")
+          jq -r '
+            "OpenWrt SDK \(.inputs.openwrt_version) (\(.sdk_revision)), \(.inputs.target), \(.inputs.architecture).",
+            "The same APKs resolved against OpenWrt latest stable and main SNAPSHOT.",
+            "",
+            (.inputs.sources | to_entries[] | "- \(.key) https://github.com/\(.value.repository)/tree/\(.value.commit)/\(.value.path)")
+          ' "$info" > "$RUNNER_TEMP/immortalwrt-tools-notes.md"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "ImmortalWrt tools 1-r$revision (OpenWrt $version)" \
+            --notes-file "$RUNNER_TEMP/immortalwrt-tools-notes.md" dist/*.apk "$info"
+      - name: Refresh the signed feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run publish-feed.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"
