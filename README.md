@@ -318,7 +318,6 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 | 功能 | 软件包 | 软件包架构 |
 | --- | --- | --- |
 | SmartDNS 网页面板 | `smartdns-ui` | `aarch64_generic`、`x86_64` |
-| 脚本同步 | `shellsync` | `aarch64_generic`、`x86_64` |
 | CPU 调频 | `cpufreq`、`luci-app-cpufreq`、`luci-i18n-cpufreq-zh-cn` | `aarch64_generic` |
 | CPU 状态辅助 | `autocore` | `aarch64_generic` |
 | LuCI 内存清理 | `luci-app-ramfree`、`luci-i18n-ramfree-zh-cn` | `aarch64_generic` |

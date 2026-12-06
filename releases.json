@@ -122,13 +122,6 @@
       "feeds": {"aarch64_generic": "packages/aarch64_generic/packages"}
     },
     {
-      "packages": ["shellsync"],
-      "feeds": {
-        "aarch64_generic": "packages/aarch64_generic/base",
-        "x86_64": "packages/x86_64/base"
-      }
-    },
-    {
       "packages": ["smartdns-ui"],
       "feeds": {
         "aarch64_generic": "packages/aarch64_generic/packages",
