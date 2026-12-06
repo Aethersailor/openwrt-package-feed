@@ -356,7 +356,6 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 | CPU 调频 | `cpufreq`、`luci-app-cpufreq`、`luci-i18n-cpufreq-zh-cn` | `aarch64_generic` |
 | CPU 状态辅助 | `autocore` | `aarch64_generic` |
 | LuCI 内存清理 | `luci-app-ramfree`、`luci-i18n-ramfree-zh-cn` | `aarch64_generic` |
-| Lua 外设访问库 | `lua-periphery` | `aarch64_generic` |
 
 </details>
 

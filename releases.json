@@ -127,10 +127,6 @@
     {
       "packages": ["luci-app-ramfree", "luci-i18n-ramfree-zh-cn"],
       "feeds": {"aarch64_generic": "packages/aarch64_generic/luci"}
-    },
-    {
-      "packages": ["lua-periphery"],
-      "feeds": {"aarch64_generic": "packages/aarch64_generic/packages"}
     }
   ]
 }
