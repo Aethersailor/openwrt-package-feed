@@ -386,12 +386,12 @@ def resolve_sources(previous, work, release_version):
     sources = []
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     for config in catalog["releases"]:
-        repo = config["repository"]
-        source = Source(repo, config, old.get(repo))
+        source_id = config.get("source_id", config["repository"])
+        source = Source(source_id, config, old.get(source_id))
         try:
             source.release, source.assets = resolve_release(config, previous=source.previous,
                                                           feed_url=PUBLISHED_FEED, work_dir=work)
-            source.release["source_id"] = repo
+            source.release["source_id"] = source_id
         except SOURCE_ERRORS as error:
             source.fallback(error)
         sources.append(source)
