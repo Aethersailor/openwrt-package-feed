@@ -18,6 +18,7 @@ from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 
+OPENWRT_DOWNLOADS = "https://downloads.openwrt.org"
 VERSION_TAG = re.compile(r"v\.?(\d+\.\d+(?:\.\d+(?:-r\d+)?|-r\d+))")
 SHA256_DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 NETWORK_ERRORS = (URLError, TimeoutError, ConnectionError, IncompleteRead)
@@ -192,6 +193,8 @@ def resolve_release(source, *, previous=None, feed_url=None, work_dir=None):
     tag = data["tag_name"]
 
     release = {"repository": repo, "tag": tag}
+    if version := source.get("openwrt_version"):
+        release["openwrt_version"] = version
     if packages := source.get("packages"):
         release["packages"] = packages
     if "apk_archive_pattern" in source:
@@ -220,8 +223,12 @@ def resolve_openwrt_patterns(source):
     resolved = source.copy()
     for key in ("apk_asset_pattern", "apk_archive_pattern"):
         if (pattern := source.get(key)) and "{openwrt_stable_" in pattern:
-            version = stable_version("https://downloads.openwrt.org")
+            version = stable_version(OPENWRT_DOWNLOADS)
             series = version.rsplit(".", 1)[0]
+            if "{openwrt_stable_version}" in pattern:
+                resolved["openwrt_version"] = version
+            else:
+                resolved.setdefault("openwrt_version", series)
             resolved[key] = pattern.replace("{openwrt_stable_version}", re.escape(version)).replace(
                 "{openwrt_stable_series}", re.escape(series)
             )

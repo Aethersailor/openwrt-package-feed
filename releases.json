@@ -8,6 +8,7 @@
     },
     {
       "repository": "Aethersailor/smartdns-openwrt-build",
+      "openwrt_version": "SNAPSHOT",
       "apk_asset_pattern": "openwrt-snapshot-(?:(?:aarch64_generic|x86_64)-smartdns(?:-ui)?|x86_64-luci-(?:app-smartdns|i18n-smartdns-zh-cn))\\.apk"
     },
     {

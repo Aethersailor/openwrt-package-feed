@@ -73,11 +73,12 @@ def restore_file(site, base, relative, info):
     return path
 
 
-def retain_previous(site, base, previous, live, state):
+def retain_previous(site, base, previous, live, state, package_files):
     # Only replaced blobs need an overlap. A status-only deployment keeps the same generation.
     old = previous.get("blobs", {})
     candidates = previous.get("retained", {}) if old.keys() == live.keys() else old
-    candidates = {path: info for path, info in candidates.items() if path not in live}
+    candidates = {path: info for path, info in candidates.items()
+                  if path not in live and Path(path).parent == package_files}
     used = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())
     # Reserve space for the signed manifest and filesystem-independent Pages metadata.
     available = 1_000_000_000 - used - len(json.dumps(state, indent=2).encode()) - 1_000_000

@@ -1,14 +1,11 @@
 """Resolve kernel-specific APK batches from openwrt-fullcone Releases."""
 
 import json
-from pathlib import Path
 import re
 
-from feed_sources import github_json, release_apks, uploaded_assets, verified_asset
+from feed_sources import OPENWRT_DOWNLOADS, download, github_json, release_apks, uploaded_assets, verified_asset
 
 
-INDEX_ROOT = Path("openwrt/apk/fullcone")
-BATCH_LIMIT = {"release": 2, "main": 8}
 PACKAGES = (
     "kmod-nft-fullcone", "libnftnl11", "nftables-json",
     "luci-app-fullcone", "luci-i18n-fullcone-zh-cn",
@@ -18,13 +15,19 @@ VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
 KERNEL = r"[0-9]+\.[0-9]+(?:\.[0-9]+)?(?:_rc[0-9]+)?~[a-f0-9]{32}-r[0-9]+"
 
 
-def index_path(batch):
+def source_id(batch):
     target = batch["target"].replace("/", "-")
-    firmware = f"{batch['version']}-{target}-{batch['revision']}-{batch['kernel']}"
-    return INDEX_ROOT / firmware / batch["arch"]
+    return f"fullcone:{batch['version']}-{target}-{batch['revision']}-{batch['kernel']}"
 
 
-def discover_batches(source):
+def target_kernel(version, target):
+    tree = "snapshots" if version == "SNAPSHOT" else f"releases/{version}"
+    profiles = json.loads(download(f"{OPENWRT_DOWNLOADS}/{tree}/targets/{target}/profiles.json"))
+    kernel = profiles["linux_kernel"]
+    return f"{kernel['version']}~{kernel['vermagic']}-r{kernel['release']}"
+
+
+def discover_batches(source, release_version):
     slugs = {target.replace("/", "-"): target for target in source["targets"]}
     suffix = rf"-(?P<target>{'|'.join(slugs)})-[a-f0-9]{{12}}"
     patterns = {
@@ -40,18 +43,19 @@ def discover_batches(source):
                 continue
             channel = "main" if data["prerelease"] else "release"
             if match := patterns[channel].fullmatch(data["tag_name"]):
+                if channel == "release" and match["firmware"] != release_version:
+                    continue
                 target = slugs[match["target"]]
                 groups[channel, target].append((data, match["firmware"]))
-        if len(releases) < 100 or all(len(items) >= BATCH_LIMIT[channel]
-                                      for (channel, _), items in groups.items()):
+        if len(releases) < 100 or all(groups.values()):
             break
         page += 1
     for (channel, target), items in groups.items():
         items.sort(key=lambda item: (item[0]["published_at"], item[0]["id"]), reverse=True)
-        yield channel, target, items[:BATCH_LIMIT[channel]]
+        yield (channel, target), items
 
 
-def resolve_batch(source, data, channel, target, firmware):
+def resolve_batch(source, data, channel, target, firmware, expected_kernel):
     tag = data["tag_name"]
     manifest = json.loads(verified_asset(uploaded_assets(data)["manifest.json"], source))
     version, revision, kernel = (manifest[key] for key in ("version", "revision", "kernel"))
@@ -65,6 +69,8 @@ def resolve_batch(source, data, channel, target, firmware):
         or not re.fullmatch(KERNEL, kernel)
     ):
         raise ValueError(f"Invalid FullCone batch identity: {tag}")
+    if kernel != expected_kernel:
+        return None
 
     checksums, assets = release_apks(source, data, preserve_names=True)
     packages = {package["file"]: package for package in manifest["packages"]}

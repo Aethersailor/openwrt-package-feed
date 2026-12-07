@@ -7,19 +7,14 @@ from pathlib import Path
 import re
 
 from build_releases import REPOSITORY, next_revision, packaging_digest, require_release, tagged_release
-from feed_sources import download, github_json, stable_version, verified_asset
+from feed_sources import OPENWRT_DOWNLOADS, download, github_json, stable_version, verified_asset
 
 
-OPENWRT_DOWNLOADS = "https://downloads.openwrt.org"
 RECIPE_REPOSITORY = "openwrt/packages"
 RECIPE_PATH = "utils/owut"
 CHANNELS = ("release", "snapshot")
 VERSION = re.compile(r"\d{4}\.\d{2}\.\d{2}~[0-9a-f]{8}-r[1-9]\d*")
 MANIFEST = "build-info.json"
-
-
-def index_path(channel):
-    return Path("openwrt/apk/owut") / channel
 
 
 def build_input(channel):

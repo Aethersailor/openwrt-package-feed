@@ -2,7 +2,7 @@
 
 本源是由 Aethersailor 维护的第三方 APK 软件源，面向官方 OpenWrt 主线 SNAPSHOT 和最新稳定版，补充官方源尚未收录或更新滞后的软件包。 [OpenWrt 官方下载](https://downloads.openwrt.org/)
 
-软件索引按架构发布并签名。采用兼容 APK 格式的固件可读取对应架构的索引。具体软件包能否安装取决于固件提供的依赖。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
+本源随官方最新稳定版更新，同时提供主线 SNAPSHOT。每个渠道按架构提供签名索引，两个渠道共用内容相同的 APK 文件。软件包的适用范围由其架构和依赖决定。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
 
 安装新软件包或升级指定软件包时，如果多个已启用的软件源提供同名包，`apk` 默认优先选择可满足依赖和版本约束的较高版本。添加软件源后，可用 `apk policy 包名` 查看各来源的候选版本。
 
@@ -10,7 +10,9 @@
 
 ## 通过 SSH 添加软件源
 
-首次添加时，用 `root` 登录路由器后执行。以后刷新索引只需运行 `apk update`。
+以软件源首页为基准，稳定版使用 `openwrt/apk/release/packages/<架构>/packages.adb`，SNAPSHOT 使用 `openwrt/apk/snapshots/packages/<架构>/packages.adb`。`release` 地址固定，内容随官方最新稳定版更新。每个目录同时提供供 `owut` 读取的 `index.json`。
+
+在最新稳定版或主线 SNAPSHOT 上，以 `root` 登录后执行下列命令。命令根据当前固件选择索引，并替换配置文件中本源的旧地址。
 
 ```sh
 (
@@ -18,15 +20,29 @@
   base='https://aethersailor.github.io/openwrt-package-feed'
   key=/etc/apk/keys/aethersailor-feed.pem
   list=/etc/apk/repositories.d/customfeeds.list
-  arch=$(apk --print-arch)
-  url="$base/immortalwrt/apk/packages/$arch/packages.adb"
-  tmp=$(mktemp "${key}.XXXXXX")
-  trap 'rm -f "$tmp"' EXIT
-  wget -O "$tmp" "$base/keys/aethersailor-feed.pem"
-  printf '%s  %s\n' '7f3c86c80ac9b37a41874c8739df14bae73a004b6725b64c3b257719e31cd184' "$tmp" | sha256sum -c -
-  chmod 644 "$tmp"
-  mv -f "$tmp" "$key"
-  grep -Fqx "$url" "$list" 2>/dev/null || printf '\n%s\n' "$url" >> "$list"
+  . /etc/openwrt_release
+  case "$DISTRIB_RELEASE" in
+    SNAPSHOT) tree=snapshots ;;
+    *) tree=release ;;
+  esac
+  url="$base/openwrt/apk/$tree/packages/$DISTRIB_ARCH/packages.adb"
+  wget -O /dev/null "$url"
+  tmp_key=$(mktemp "${key}.XXXXXX")
+  tmp_list=''
+  trap 'rm -f "$tmp_key" "$tmp_list"' EXIT
+  tmp_list=$(mktemp "${list}.XXXXXX")
+  wget -O "$tmp_key" "$base/keys/aethersailor-feed.pem"
+  printf '%s  %s\n' '7f3c86c80ac9b37a41874c8739df14bae73a004b6725b64c3b257719e31cd184' "$tmp_key" | sha256sum -c -
+  if [ -f "$list" ]; then
+    awk -v prefix="$base/" '{
+        repo = ($1 ~ /^@/ ? $2 : $1)
+        if (index(repo, prefix) != 1) print
+    }' "$list" > "$tmp_list"
+  fi
+  printf '%s\n' "$url" >> "$tmp_list"
+  chmod 644 "$tmp_key" "$tmp_list"
+  mv -f "$tmp_key" "$key"
+  mv -f "$tmp_list" "$list"
   apk update
 )
 ```
@@ -40,11 +56,11 @@ apk add luci-theme-aurora
 
 ## FullCone
 
-FullCone 软件源适用于官方 OpenWrt 正式版和主线 SNAPSHOT，覆盖 `x86/64` 和 `rockchip/armv8`。添加匹配的索引后，FullCone 版 `nftables-json` 和 `libnftnl11` 会和官方同名包一起参与 APK 选包。
+FullCone 收录在最新稳定版和主线 SNAPSHOT 的通用源中，覆盖 `x86/64` 和 `rockchip/armv8`。每个目标采用与官方当前固件内核 ABI 匹配的一批构建。FullCone 版 `nftables-json` 和 `libnftnl11` 会和官方同名包一起参与 APK 选包。
 
-1. 按前文安装本源的签名公钥。运行 `ubus call system board` 和 `apk list --installed --manifest kernel`，确认设备的固件版本、目标、revision 和完整内核包版本。
-2. 在[软件源首页的 FullCone 列表](https://aethersailor.github.io/openwrt-package-feed/#fullcone)中找到这四项均匹配的记录。将完整 APK 索引 URL 单独写入 `/etc/apk/repositories.d/customfeeds.list`。如果已经按旧说明添加了 `@fullcone` 前缀，删掉前缀并执行下一步，更新已安装的软件包条目。
-3. 刷新索引并安装套装。
+1. 按前文添加通用源。
+2. 运行 `apk list --installed --manifest kernel`，到[软件源首页的 FullCone 列表](https://aethersailor.github.io/openwrt-package-feed/#fullcone)核对目标和完整内核包版本。
+3. 安装套装。
 
 ```sh
 apk update
@@ -52,9 +68,7 @@ apk add --upgrade kmod-nft-fullcone libnftnl11 nftables-json \
     luci-app-fullcone luci-i18n-fullcone-zh-cn
 ```
 
-发布器每 6 小时检查上游，每个目标同步最近 2 个正式版构建和 8 个 SNAPSHOT 构建。同一固件和 ABI 的构建按发布时间选用最新一批。固件升级后，按新的固件信息更换 FullCone 索引。规则启用、历史批次手动安装和回退见[上游说明](https://github.com/Aethersailor/openwrt-fullcone#openwrt-fullcone-nat)。
-
-使用 `owut` 保留 FullCone 时，在自建 ASU 的 `repository_allow_list` 中加入 `https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/fullcone/`。按下文启用 `repositories_mode=append`，再用 `owut blob` 核对提交的 FullCone 索引是否对应目标固件的 revision 和内核 ABI。
+规则启用、历史批次手动安装和回退见[上游说明](https://github.com/Aethersailor/openwrt-fullcone#openwrt-fullcone-nat)。
 
 ## 升级固件时保留插件
 
@@ -62,12 +76,7 @@ Attended Sysupgrade 会把目标版本、设备型号和要保留的软件包清
 
 ### 安装升级工具
 
-`owut` 提供 SSH 命令，`luci-app-attendedsysupgrade` 提供 LuCI 中的「系统 → 值守式系统升级」页面。使用本源的 `owut` 时，按前文安装签名公钥，再把与固件匹配的一个索引写入 `/etc/apk/repositories.d/customfeeds.list`。
-
-| 固件 | `owut` APK 索引 |
-| --- | --- |
-| OpenWrt 最新稳定版 | `https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/owut/release/packages.adb` |
-| OpenWrt 主线 SNAPSHOT | `https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/owut/snapshot/packages.adb` |
+`owut` 提供 SSH 命令，`luci-app-attendedsysupgrade` 提供 LuCI 中的「系统 → 值守式系统升级」页面。`owut` 随通用源发布，同一架构的稳定版和 SNAPSHOT 各使用对应的构建。
 
 刷新索引，查看 `owut` 候选版本，再安装或更新升级工具。
 
@@ -85,8 +94,7 @@ apk add --upgrade owut luci-app-attendedsysupgrade luci-i18n-attendedsysupgrade-
 
 ```toml
 repository_allow_list = [
-    "https://aethersailor.github.io/openwrt-package-feed/immortalwrt/apk/packages/",
-    "https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/owut/",
+    "https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/",
 ]
 ```
 
@@ -139,6 +147,8 @@ owut download
 ```sh
 owut install
 ```
+
+稳定版设备可沿用固定的 `release` 地址升级固件。待固件更新到最新稳定版后，再使用本源安装或更新软件包。跨稳定版与 SNAPSHOT 升级时，在构建前用 `owut blob` 核对提交给 ASU 的源地址是否对应目标渠道。
 
 ### LuCI 会使用 repositories_mode 吗？
 
@@ -363,7 +373,7 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 
 | 现象 | 检查方法 |
 | --- | --- |
-| 添加时提示 404，或索引中找不到软件包 | 用 `apk --print-arch` 确认架构，在软件源首页查看该架构的版本索引。 |
+| 添加时提示 404，或索引中找不到软件包 | 查看 `/etc/openwrt_release` 中的 `DISTRIB_RELEASE` 和 `DISTRIB_ARCH`，在软件源首页核对固件和架构索引。 |
 | `apk update` 提示索引签名不可信 | 检查 `/etc/apk/keys/aethersailor-feed.pem` 是否存在，再核对公钥摘要。 |
 | 安装时提示依赖缺失 | 检查官方软件源是否可用。内核模块需与当前固件的内核 ABI 一致。 |
 | `owut` 提示 `Repository not allowed` | 用 `owut blob` 查看请求中的源地址，确认 ASU 白名单允许该地址。 |
