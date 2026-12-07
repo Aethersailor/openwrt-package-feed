@@ -1,8 +1,11 @@
 name: Build patched owut
 
 on:
-  schedule:
-    - cron: '41 18 * * *'
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       publish:
@@ -66,7 +69,7 @@ jobs:
     needs: build
     if: >-
       !cancelled() && (needs.build.outputs.release != '' || needs.build.outputs.snapshot != '') &&
-      (github.event_name == 'schedule' || inputs.publish)
+      inputs.publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -94,4 +97,7 @@ jobs:
       - name: Publish the signed APK feed
         env:
           GH_TOKEN: ${{ github.token }}
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          startsWith(github.workflow_ref, format('{0}/.github/workflows/build-owut.yml@', github.repository))
         run: gh workflow run publish-feed.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

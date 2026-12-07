@@ -1,8 +1,7 @@
 name: Build FM350 for aarch64_generic
 
 on:
-  schedule:
-    - cron: '11 */6 * * *'
+  workflow_call:
   workflow_dispatch:
 
 concurrency:

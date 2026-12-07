@@ -1,8 +1,7 @@
 name: Build Bark crypto for aarch64_generic
 
 on:
-  schedule:
-    - cron: '19 */6 * * *'
+  workflow_call:
   workflow_dispatch:
 
 concurrency:
@@ -86,4 +85,7 @@ jobs:
       - name: Publish the signed APK feed
         env:
           GH_TOKEN: ${{ github.token }}
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          startsWith(github.workflow_ref, format('{0}/.github/workflows/build-pushbot-bark-crypto.yml@', github.repository))
         run: gh workflow run publish-feed.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

@@ -1,8 +1,11 @@
 name: Build ImmortalWrt tools
 
 on:
-  schedule:
-    - cron: '37 */6 * * *'
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        required: true
   workflow_dispatch:
     inputs:
       publish:
@@ -58,7 +61,7 @@ jobs:
 
   publish:
     needs: build
-    if: needs.build.outputs.artifact != '' && (github.event_name == 'schedule' || inputs.publish)
+    if: needs.build.outputs.artifact != '' && inputs.publish
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -88,4 +91,7 @@ jobs:
       - name: Refresh the signed feed
         env:
           GH_TOKEN: ${{ github.token }}
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          startsWith(github.workflow_ref, format('{0}/.github/workflows/build-immortalwrt-tools.yml@', github.repository))
         run: gh workflow run publish-feed.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME"

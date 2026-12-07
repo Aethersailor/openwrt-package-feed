@@ -377,12 +377,12 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 
 [发布工作流](.github/workflows/publish-feed.yml) 每 6 小时检查一次上游。AirPi、MT5700M 和 MosDNS 的上游产物文件名包含 OpenWrt 版本。发布器读取 OpenWrt 公布的最新稳定版，按上游命名匹配完整版本号或发行系列。 [OpenWrt 官方版本数据](https://downloads.openwrt.org/.versions.json)
 
-ImmortalWrt 补充包按其官方稳定版号滚动。发布器使用对应系列的官方公钥验证索引，并核对下载的 APK 与签名索引是否一致。 [ImmortalWrt 官方版本数据](https://downloads.immortalwrt.org/.versions.json) · [ImmortalWrt 官方公钥库](https://github.com/immortalwrt/keyring)
+SmartDNS 和 FullCone 在各自的构建仓库独立发布。SmartDNS 每小时检查一次，FullCone 每 6 小时检查一次。私有源在每轮同步时收录已成功发布的 APK。 [SmartDNS 构建工作流](https://github.com/Aethersailor/smartdns-openwrt-build/actions/workflows/build.yml) · [FullCone 构建工作流](https://github.com/Aethersailor/openwrt-fullcone/actions/workflows/build.yml)
 
 软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。 [最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
 
-FM350 每 6 小时检查上游。`owut` 每天检查一次，稳定版按 OpenWrt 公布的最新稳定版选择配方分支和 SDK，主线 SNAPSHOT 跟随 `master` 配方分支。自建包按构建输入查找已有 Release，有可复用的产物就跳过 SDK 编译。`owut` 发布新包后触发签名索引更新。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
+同一个定时工作流每 6 小时并行检查 FM350、Bark 加密组件和 ImmortalWrt 工具包。`owut` 在每天北京时间 02:41 的轮次检查，稳定版按 OpenWrt 公布的最新稳定版选择配方分支和 SDK，主线 SNAPSHOT 跟随 `master` 配方分支。有可复用的产物就跳过 SDK 编译。各项检查和构建结束后统一刷新签名索引，构建失败的来源沿用上次成功发布的包。手动发布默认只刷新索引，选中 `build_packages` 可先检查自建包。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
 
 上游检查、构建、回归测试和 Pages 发布均使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流；届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
