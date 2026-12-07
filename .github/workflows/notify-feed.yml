@@ -1,0 +1,31 @@
+name: Request feed refresh
+
+on:
+  workflow_call:
+    inputs:
+      app_client_id:
+        type: string
+        required: true
+    secrets:
+      app_private_key:
+        required: true
+
+permissions: {}
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Create a token for the feed repository
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app_client_id }}
+          private-key: ${{ secrets.app_private_key }}
+          owner: Aethersailor
+          repositories: openwrt-package-feed
+          permission-actions: write
+      - name: Request an index refresh
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+        run: gh workflow run publish-feed.yml --repo Aethersailor/openwrt-package-feed --ref master

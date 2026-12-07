@@ -352,7 +352,7 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 <details>
 <summary>SmartDNS · <code>smartdns</code></summary>
 
-同步 OpenWrt 主线 SNAPSHOT 的 SmartDNS 本体、LuCI、简体中文包和独立的 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。 [构建仓库](https://github.com/Aethersailor/smartdns-openwrt-build)
+分别同步 OpenWrt 最新稳定版和主线 SNAPSHOT 的 SmartDNS 本体、LuCI、简体中文包和独立的 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。通过对应渠道的索引安装。 [构建仓库](https://github.com/Aethersailor/smartdns-openwrt-build)
 
 </details>
 
@@ -393,6 +393,6 @@ SmartDNS 和 FullCone 在各自的构建仓库独立发布。SmartDNS 每小时�
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
 
-同一个定时工作流每 6 小时并行检查 FM350、Bark 加密组件和 ImmortalWrt 工具包。`owut` 在每天北京时间 02:41 的轮次检查，稳定版按 OpenWrt 公布的最新稳定版选择配方分支和 SDK，主线 SNAPSHOT 跟随 `master` 配方分支。有可复用的产物就跳过 SDK 编译。各项检查和构建结束后统一刷新签名索引，构建失败的来源沿用上次成功发布的包。手动发布默认只刷新索引，选中 `build_packages` 可先检查自建包。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
+[更新检查工作流](.github/workflows/schedule-feed.yml) 每 6 小时并行检查 FM350、Bark 加密组件和 ImmortalWrt 工具包。`owut` 在每天北京时间 02:41 的轮次检查，稳定版按 OpenWrt 公布的最新稳定版选择配方分支和 SDK，主线 SNAPSHOT 跟随 `master` 配方分支。有可复用的产物就跳过 SDK 编译。各项检查和构建结束后统一刷新签名索引，构建失败的来源沿用上次成功发布的包。[索引发布工作流](.github/workflows/publish-feed.yml) 提供单独的刷新入口，也可由独立构建仓在发版完成后触发。索引发布串行执行，只有检测到变更才自动部署。手动跑完整轮时使用更新检查工作流。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
 
 上游检查、构建、回归测试和 Pages 发布均使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流；届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)

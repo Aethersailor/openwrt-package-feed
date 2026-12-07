@@ -1,19 +1,22 @@
 name: Publish APK feed
 
 on:
-  schedule:
-    - cron: '41 0,6,12 * * *'
-    - cron: '41 18 * * *'
   workflow_dispatch:
     inputs:
-      build_packages:
-        description: Check and build changed packages before refreshing the feed
-        type: boolean
-        default: false
       force:
         description: Rebuild even if the published APKs match
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      force:
+        type: boolean
+        default: false
+    secrets:
+      APK_SIGNING_KEY:
+        required: true
+      XGP_RELEASE_READ_TOKEN:
+        required: false
 
 concurrency:
   group: github-pages
@@ -23,40 +26,8 @@ permissions:
   contents: read
 
 jobs:
-  fm350:
-    if: github.event_name == 'schedule' || inputs.build_packages
-    permissions:
-      contents: write
-    uses: ./.github/workflows/build-fm350.yml
-
-  bark_crypto:
-    if: github.event_name == 'schedule' || inputs.build_packages
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/build-pushbot-bark-crypto.yml
-
-  immortalwrt_tools:
-    if: github.event_name == 'schedule' || inputs.build_packages
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/build-immortalwrt-tools.yml
-    with:
-      publish: true
-
-  owut:
-    if: github.event.schedule == '41 18 * * *' || inputs.build_packages
-    permissions:
-      contents: write
-      actions: write
-    uses: ./.github/workflows/build-owut.yml
-    with:
-      publish: true
-
   build:
-    needs: [fm350, bark_crypto, immortalwrt_tools, owut]
-    if: ${{ !cancelled() && github.ref_name == github.event.repository.default_branch }}
+    if: github.ref_name == github.event.repository.default_branch
     runs-on: ubuntu-latest
     timeout-minutes: 25
     outputs:
