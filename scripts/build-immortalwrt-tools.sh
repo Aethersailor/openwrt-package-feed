@@ -4,6 +4,7 @@ set -euo pipefail
 plan=$(realpath "$1")
 output=$(realpath -m "$2")
 arch=$3
+scripts=$(dirname "$(realpath "$0")")
 work=$(mktemp -d "${RUNNER_TEMP:?}/immortalwrt-tools-sdk-XXXXXX")
 mkdir -p "$output"
 cd "$work"
@@ -13,14 +14,16 @@ version=$(jq -er .inputs.openwrt_version "$plan")
 target=$(jq -er --arg arch "$arch" '.inputs.targets[$arch].target' "$plan")
 revision=$(jq -er .build_revision "$plan")
 sdk_path="releases/$version/targets/$target"
+sdk_url="$base/$sdk_path"
+sdk_mirror="https://downloads.staging.openwrt.org/$sdk_path"
 
 download_sdk_file() {
     local filename=$1
     local -a limits=(--connect-timeout 10 --max-time 300 --speed-limit 16384 --speed-time 25)
     echo "Downloading $target $filename"
-    if ! curl -fsSL "${limits[@]}" -o "$filename" "$base/$sdk_path/$filename"; then
+    if ! curl -fsSL "${limits[@]}" -o "$filename" "$sdk_url/$filename"; then
         echo "Retrying $filename on the alternate OpenWrt download server"
-        curl -fsSL "${limits[@]}" -o "$filename" "https://downloads.staging.openwrt.org/$sdk_path/$filename"
+        curl -fsSL "${limits[@]}" -o "$filename" "$sdk_mirror/$filename"
     fi
 }
 
@@ -30,7 +33,9 @@ archive=$(awk -v prefix="*openwrt-sdk-$version-${target//\//-}_" \
 test -n "$archive"
 sdk_sha=$(awk -v name="*$archive" '$2==name {print $1}' sha256sums)
 download_sdk_file version.buildinfo
-download_sdk_file "$archive"
+if ! python3 "$scripts/download_openwrt.py" "$sdk_url/$archive" "$archive"; then
+    python3 "$scripts/download_openwrt.py" "$sdk_mirror/$archive" "$archive"
+fi
 awk -v name="*$archive" '$2==name || $2=="*version.buildinfo"' sha256sums | sha256sum -c -
 sdk_revision=$(cat version.buildinfo)
 mkdir sdk

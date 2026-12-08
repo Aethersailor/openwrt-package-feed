@@ -51,7 +51,9 @@ def build_inputs():
             for arch, (target, names) in TARGETS.items()
         },
         "sources": sources,
-        "packaging": packaging_digest("scripts/immortalwrt_feed.py", "scripts/build-immortalwrt-tools.sh"),
+        "packaging": packaging_digest(
+            "scripts/immortalwrt_feed.py", "scripts/build-immortalwrt-tools.sh", "scripts/download_openwrt.py",
+        ),
     }
 
 
