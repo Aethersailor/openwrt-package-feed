@@ -3,14 +3,14 @@ set -euo pipefail
 
 plan=$(realpath "$1")
 output=$(realpath -m "$2")
+arch=$3
 work=$(mktemp -d "${RUNNER_TEMP:?}/immortalwrt-tools-sdk-XXXXXX")
 mkdir -p "$output"
 cd "$work"
 
 base=https://downloads.openwrt.org
 version=$(jq -er .inputs.openwrt_version "$plan")
-target=$(jq -er .inputs.target "$plan")
-arch=$(jq -er .inputs.architecture "$plan")
+target=$(jq -er --arg arch "$arch" '.inputs.targets[$arch].target' "$plan")
 revision=$(jq -er .build_revision "$plan")
 download="$base/releases/$version/targets/$target"
 curl -fsSL --retry 3 -O "$download/sha256sums"
@@ -28,10 +28,15 @@ cd sdk
 
 ./scripts/feeds update base packages luci
 ./scripts/feeds install luci-base
+if [[ $target == x86/64 ]]; then
+    ./scripts/feeds install ethtool lm-sensors
+fi
 mkdir -p package/immortal-luci/applications
 ln -s ../../feeds/luci/luci.mk package/immortal-luci/luci.mk
 
+sources=()
 while IFS=$'\t' read -r name repository path commit; do
+    sources+=("$name")
     directory="package/$name"
     if [[ $path == applications/* ]]; then
         directory="package/immortal-luci/$path"
@@ -54,17 +59,18 @@ while IFS=$'\t' read -r name repository path commit; do
         sed -E '/^PKG_(VERSION|RELEASE)[[:space:]]*:?=/d' "$directory/Makefile"
     } > "$directory/Makefile.packaging"
     mv "$directory/Makefile.packaging" "$directory/Makefile"
-done < <(jq -r '.inputs.sources | to_entries[] | [.key, .value.repository, .value.path, .value.commit] | @tsv' "$plan")
+done < <(jq -r --arg arch "$arch" '
+    .inputs as $inputs | $inputs.targets[$arch].sources[] as $name
+    | $inputs.sources[$name] | [$name, .repository, .path, .commit] | @tsv
+' "$plan")
 
 cat > .config <<EOF
-CONFIG_TARGET_rockchip=y
-CONFIG_TARGET_rockchip_armv8=y
+CONFIG_TARGET_${target%/*}=y
+CONFIG_TARGET_${target//\//_}=y
 # CONFIG_ALL is not set
 # CONFIG_ALL_KMODS is not set
 # CONFIG_ALL_NONSHARED is not set
 EOF
-mapfile -t sources < <(jq -r '.inputs.sources | keys[]' "$plan")
-mapfile -t packages < <(jq -r '.versions | keys[]' "$plan")
 printf 'CONFIG_PACKAGE_%s=m\n' "${sources[@]}" >> .config
 make defconfig
 targets=()
@@ -73,17 +79,24 @@ for name in "${sources[@]}"; do
     targets+=("package/$name/compile")
 done
 # The SDK drops LuCI's hidden i18n options while generating .config.
-make -j"$(nproc)" V=s "${targets[@]}" \
-    CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn=m CONFIG_PACKAGE_luci-i18n-ramfree-zh-cn=m
+mapfile -t translations < <(jq -r --arg arch "$arch" '.inputs.targets[$arch].translations[]' "$plan")
+translation_config=()
+for name in "${translations[@]}"; do
+    translation_config+=("CONFIG_PACKAGE_$name=m")
+done
+make -j"$(nproc)" V=s "${targets[@]}" "${translation_config[@]}"
 
 apk="$PWD/staging_dir/host/bin/apk"
-for name in "${packages[@]}"; do
+local_apks=()
+for name in "${sources[@]}" "${translations[@]}"; do
     apk_version=$(jq -er --arg name "$name" '.versions[$name]' "$plan")
     mapfile -t built < <(find bin -type f -name "$name-$apk_version.apk")
     test "${#built[@]}" -eq 1
-    cp "${built[0]}" "$output/$name.apk"
-    digest=$(sha256sum "$output/$name.apk" | cut -d' ' -f1)
-    "$apk" adbdump --format json "$output/$name.apk" |
+    apk_file="$output/$name-$arch.apk"
+    cp "${built[0]}" "$apk_file"
+    local_apks+=("$apk_file")
+    digest=$(sha256sum "$apk_file" | cut -d' ' -f1)
+    "$apk" adbdump --format json "$apk_file" |
         jq -ec --arg name "$name" --arg version "$apk_version" --arg arch "$arch" --arg digest "sha256:$digest" '
             .info | select(.name == $name and .version == $version and (.arch == "noarch" or .arch == $arch))
             | {key: .name, value: {version, arch, $digest}}
@@ -102,9 +115,9 @@ for tree in "releases/$version" snapshots; do
         --repository "$repo/packages/$arch/base/packages.adb" \
         --repository "$repo/packages/$arch/luci/packages.adb" \
         --repository "$repo/packages/$arch/packages/packages.adb" \
-        add --simulate "$output"/*.apk
+        add --simulate "${local_apks[@]}"
 done
 
-jq --arg sdk_revision "$sdk_revision" --arg sdk_sha256 "$sdk_sha" \
+jq -n --arg arch "$arch" --arg sdk_revision "$sdk_revision" --arg sdk_sha256 "$sdk_sha" \
     --slurpfile packages "$work/packages.jsonl" \
-    '. + {$sdk_revision, $sdk_sha256, packages: ($packages | from_entries)}' "$plan" > "$output/build-info.json"
+    '{($arch): {$sdk_revision, $sdk_sha256, packages: ($packages | from_entries)}}' > "$output/build-$arch.json"

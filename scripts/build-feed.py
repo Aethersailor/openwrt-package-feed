@@ -255,7 +255,8 @@ def write_site_home(site, releases, feeds, failed, release_version):
             label = f"{repo.split('/')[-1]} {tag} 源码"
         elif "build_tag" in item:
             url = f"https://github.com/{repo}/releases/tag/{item['build_tag']}"
-            label = f"{package_names(item)[0]} {tag} ({item['architecture']})"
+            architectures = ", ".join(item.get("build_architectures") or [item["architecture"]])
+            label = f"{package_names(item)[0]} {tag} ({architectures})"
             if "owut_channel" in item:
                 label = f"owut {tag} · OpenWrt {item['openwrt_version']}"
             release_links.append(

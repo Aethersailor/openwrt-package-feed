@@ -359,13 +359,13 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 <details>
 <summary>ImmortalWrt 工具源码构建</summary>
 
-以下软件包跟踪 ImmortalWrt 的源码。GitHub Actions 每 6 小时检查源码提交和 OpenWrt 最新稳定版，使用该版 Rockchip SDK 编译，并验证成品在最新稳定版和主线 SNAPSHOT 上都能解析依赖。两条分支共用现有的 `aarch64_generic` 签名索引。 [工具源码](https://github.com/immortalwrt/immortalwrt/tree/master/package/emortal) · [LuCI 源码](https://github.com/immortalwrt/luci/tree/master/applications) · [构建工作流](.github/workflows/build-immortalwrt-tools.yml)
+以下软件包跟踪 ImmortalWrt 的源码。GitHub Actions 每 6 小时检查源码提交和 OpenWrt 最新稳定版，使用该版的 Rockchip 和 x86 SDK 编译。每个架构的成品均在最新稳定版和主线 SNAPSHOT 上验证依赖，并纳入对应渠道和架构的签名索引。 [工具源码](https://github.com/immortalwrt/immortalwrt/tree/master/package/emortal) · [LuCI 源码](https://github.com/immortalwrt/luci/tree/master/applications) · [构建工作流](.github/workflows/build-immortalwrt-tools.yml)
 
 | 功能 | 软件包 | 软件包架构 |
 | --- | --- | --- |
 | CPU 调频 | `cpufreq`、`luci-app-cpufreq`、`luci-i18n-cpufreq-zh-cn` | `aarch64_generic` |
-| CPU 状态辅助 | `autocore` | `aarch64_generic` |
-| LuCI 内存清理 | `luci-app-ramfree`、`luci-i18n-ramfree-zh-cn` | `aarch64_generic` |
+| CPU 状态辅助 | `autocore` | `aarch64_generic`、`x86_64` |
+| LuCI 内存清理 | `luci-app-ramfree`、`luci-i18n-ramfree-zh-cn` | `aarch64_generic`、`x86_64` |
 
 </details>
 

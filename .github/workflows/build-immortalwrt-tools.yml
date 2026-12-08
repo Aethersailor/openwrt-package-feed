@@ -47,15 +47,23 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential clang flex bison gawk gettext \
             libncurses-dev libssl-dev python3-setuptools rsync unzip zlib1g-dev zstd
-      - name: Compile the six APKs and check official OpenWrt dependencies
+      - name: Compile APKs and check official OpenWrt dependencies
         if: steps.check.outputs.needed == 'true'
-        run: bash scripts/build-immortalwrt-tools.sh "$RUNNER_TEMP/immortalwrt-tools.json" "$RUNNER_TEMP/immortalwrt-tools-dist"
+        run: |
+          plan="$RUNNER_TEMP/immortalwrt-tools.json"
+          output="$RUNNER_TEMP/immortalwrt-tools-dist"
+          for arch in $(jq -r '.inputs.targets | keys[]' "$plan"); do
+            bash scripts/build-immortalwrt-tools.sh "$plan" "$output" "$arch"
+          done
+          jq -s --slurpfile plan "$plan" '$plan[0] + {builds: add}' "$output"/build-*.json > "$output/build-info.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         id: upload
         if: steps.check.outputs.needed == 'true'
         with:
           name: immortalwrt-tools
-          path: ${{ runner.temp }}/immortalwrt-tools-dist/*
+          path: |
+            ${{ runner.temp }}/immortalwrt-tools-dist/*.apk
+            ${{ runner.temp }}/immortalwrt-tools-dist/build-info.json
           if-no-files-found: error
           retention-days: 1
 
@@ -71,7 +79,7 @@ jobs:
         with:
           name: immortalwrt-tools
           path: dist
-      - name: Publish the six APKs with their source commits
+      - name: Publish the APKs with their source commits
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -80,8 +88,11 @@ jobs:
           version=$(jq -er .inputs.openwrt_version "$info")
           revision=$(jq -er .build_revision "$info")
           jq -r '
-            "OpenWrt SDK \(.inputs.openwrt_version) (\(.sdk_revision)), \(.inputs.target), \(.inputs.architecture).",
-            "The same APKs resolved against OpenWrt latest stable and main SNAPSHOT.",
+            "OpenWrt \(.inputs.openwrt_version) SDKs:",
+            (.inputs.targets as $targets | .builds | to_entries[]
+              | "- \(.key) (\($targets[.key].target)): \(.value.sdk_revision)"),
+            "",
+            "The APKs for each architecture resolved against OpenWrt latest stable and main SNAPSHOT.",
             "",
             (.inputs.sources | to_entries[] | "- \(.key) https://github.com/\(.value.repository)/tree/\(.value.commit)/\(.value.path)")
           ' "$info" > "$RUNNER_TEMP/immortalwrt-tools-notes.md"

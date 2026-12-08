@@ -13,8 +13,6 @@ from feed_sources import download, github_json, stable_version, uploaded_assets,
 
 
 DOWNLOADS = "https://downloads.openwrt.org"
-ARCHITECTURE = "aarch64_generic"
-TARGET = "rockchip/armv8"
 TITLE = "ImmortalWrt tools"
 SOURCE_TREES = {
     "autocore": ("immortalwrt/immortalwrt", "package/emortal/autocore"),
@@ -25,6 +23,11 @@ SOURCE_TREES = {
 TRANSLATIONS = {
     "luci-app-cpufreq": "luci-i18n-cpufreq-zh-cn",
     "luci-app-ramfree": "luci-i18n-ramfree-zh-cn",
+}
+TARGETS = {
+    "aarch64_generic": ("rockchip/armv8", tuple(SOURCE_TREES)),
+    # Upstream cpufreq is restricted to ARM, including its LuCI frontend.
+    "x86_64": ("x86/64", ("autocore", "luci-app-ramfree")),
 }
 MANIFEST = "build-info.json"
 
@@ -39,8 +42,14 @@ def build_inputs():
         sources[name] = {"repository": repo, "path": path, "commit": commit}
     return {
         "openwrt_version": stable_version(DOWNLOADS),
-        "target": TARGET,
-        "architecture": ARCHITECTURE,
+        "targets": {
+            arch: {
+                "target": target,
+                "sources": list(names),
+                "translations": [TRANSLATIONS[name] for name in names if name in TRANSLATIONS],
+            }
+            for arch, (target, names) in TARGETS.items()
+        },
         "sources": sources,
         "packaging": packaging_digest("scripts/immortalwrt_feed.py", "scripts/build-immortalwrt-tools.sh"),
     }
@@ -81,9 +90,15 @@ def resolve_immortalwrt_build():
     assets = uploaded_assets(release)
     info = json.loads(verified_asset(assets[MANIFEST], source))
     expected = set(SOURCE_TREES) | set(TRANSLATIONS.values())
+    targets = inputs["targets"]
+    builds = info["builds"]
     if (
         info["inputs"] != inputs or info["build_tag"] != tag
-        or set(info["versions"]) != expected or set(info["packages"]) != expected
+        or set(info["versions"]) != expected or set(builds) != set(targets)
+        or any(
+            set(builds[arch]["packages"]) != set(target["sources"] + target["translations"])
+            for arch, target in targets.items()
+        )
     ):
         raise ValueError(f"Incorrect build identity in {tag}")
 
@@ -92,29 +107,31 @@ def resolve_immortalwrt_build():
         names = [package]
         if package in TRANSLATIONS:
             names.append(TRANSLATIONS[package])
+        architectures = [arch for arch, target in targets.items() if package in target["sources"]]
         selected = []
-        for name in names:
-            meta = info["packages"][name]
-            asset = assets[f"{name}.apk"]
-            if (
-                meta["version"] != info["versions"][name]
-                or meta["arch"] not in ("noarch", ARCHITECTURE)
-                or meta["digest"] != asset["digest"]
-            ):
-                raise ValueError(f"Unexpected APK identity for {name} in {tag}")
-            selected.append({
-                **asset,
-                "apk_name": name,
-                "apk_arch": ARCHITECTURE,
-                "apk_info": {"name": name, "version": meta["version"], "arch": meta["arch"]},
-            })
+        for arch in architectures:
+            for name in names:
+                meta = builds[arch]["packages"][name]
+                asset = assets[f"{name}-{arch}.apk"]
+                if (
+                    meta["version"] != info["versions"][name]
+                    or meta["arch"] not in ("noarch", arch)
+                    or meta["digest"] != asset["digest"]
+                ):
+                    raise ValueError(f"Unexpected APK identity for {asset['name']} in {tag}")
+                selected.append({
+                    **asset,
+                    "apk_name": name,
+                    "apk_arch": arch,
+                    "apk_info": {"name": name, "version": meta["version"], "arch": meta["arch"]},
+                })
         groups[package] = ({
             **source,
             "packages": names,
             "tag": f"v{info['versions'][package]}",
             "build_tag": tag,
             "build_source": "https://github.com/{repository}/tree/{commit}/{path}".format(**tree),
-            "architecture": ARCHITECTURE,
+            "build_architectures": architectures,
             "openwrt_version": inputs["openwrt_version"],
             "assets": {asset["name"]: asset["digest"] for asset in selected},
         }, selected)
