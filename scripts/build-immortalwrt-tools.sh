@@ -12,13 +12,25 @@ base=https://downloads.openwrt.org
 version=$(jq -er .inputs.openwrt_version "$plan")
 target=$(jq -er --arg arch "$arch" '.inputs.targets[$arch].target' "$plan")
 revision=$(jq -er .build_revision "$plan")
-download="$base/releases/$version/targets/$target"
-curl -fsSL --retry 3 -O "$download/sha256sums"
+sdk_path="releases/$version/targets/$target"
+
+download_sdk_file() {
+    local filename=$1
+    local -a limits=(--connect-timeout 10 --max-time 300 --speed-limit 16384 --speed-time 25)
+    echo "Downloading $target $filename"
+    if ! curl -fsSL "${limits[@]}" -o "$filename" "$base/$sdk_path/$filename"; then
+        echo "Retrying $filename on the alternate OpenWrt download server"
+        curl -fsSL "${limits[@]}" -o "$filename" "https://downloads.staging.openwrt.org/$sdk_path/$filename"
+    fi
+}
+
+download_sdk_file sha256sums
 archive=$(awk -v prefix="*openwrt-sdk-$version-${target//\//-}_" \
     'index($2,prefix)==1 && $2 ~ /\.Linux-x86_64\.tar\.zst$/ {print substr($2,2)}' sha256sums)
 test -n "$archive"
 sdk_sha=$(awk -v name="*$archive" '$2==name {print $1}' sha256sums)
-curl -fsSL --retry 3 -O "$download/$archive" -O "$download/version.buildinfo"
+download_sdk_file version.buildinfo
+download_sdk_file "$archive"
 awk -v name="*$archive" '$2==name || $2=="*version.buildinfo"' sha256sums | sha256sum -c -
 sdk_revision=$(cat version.buildinfo)
 mkdir sdk
