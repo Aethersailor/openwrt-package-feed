@@ -1,8 +1,8 @@
 # Aethersailor OpenWrt Package Feed
 
-本源是由 Aethersailor 维护的第三方 APK 软件源，面向官方 OpenWrt 主线 SNAPSHOT 和最新稳定版，补充官方源尚未收录或更新滞后的软件包。 [OpenWrt 官方下载](https://downloads.openwrt.org/)
+本源是由 Aethersailor 维护的第三方 APK 软件源，面向官方 OpenWrt 主线 SNAPSHOT，补充官方源尚未收录或更新滞后的软件包。 [OpenWrt 官方下载](https://downloads.openwrt.org/)
 
-本源跟随官方 OpenWrt 主线 SNAPSHOT。设备迁移期间保留正式版索引。各渠道按架构提供签名索引，共用内容相同的 APK 文件。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
+本源按架构发布签名索引，共用内容相同的 APK 文件。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
 
 安装新软件包或升级指定软件包时，如果多个已启用的软件源提供同名包，`apk` 默认优先选择可满足依赖和版本约束的较高版本。添加软件源后，可用 `apk policy 包名` 查看各来源的候选版本。
 
@@ -10,9 +10,9 @@
 
 ## 通过 SSH 添加软件源
 
-以软件源首页为基准，稳定版使用 `openwrt/apk/release/packages/<架构>/packages.adb`，SNAPSHOT 使用 `openwrt/apk/snapshots/packages/<架构>/packages.adb`。`release` 地址固定，内容随官方最新稳定版更新。每个目录同时提供供 `owut` 读取的 `index.json`。
+SNAPSHOT 索引路径为 `openwrt/apk/snapshots/packages/<架构>/packages.adb`。每个目录同时提供供 `owut` 读取的 `index.json`。
 
-在最新稳定版或主线 SNAPSHOT 上，以 `root` 登录后执行下列命令。命令根据当前固件选择索引，并替换配置文件中本源的旧地址。
+在官方主线 SNAPSHOT 上，以 `root` 登录后执行下列命令。命令按设备架构选择索引，并替换配置文件中本源的旧地址。
 
 ```sh
 (
@@ -21,11 +21,11 @@
   key=/etc/apk/keys/aethersailor-feed.pem
   list=/etc/apk/repositories.d/customfeeds.list
   . /etc/openwrt_release
-  case "$DISTRIB_RELEASE" in
-    SNAPSHOT) tree=snapshots ;;
-    *) tree=release ;;
-  esac
-  url="$base/openwrt/apk/$tree/packages/$DISTRIB_ARCH/packages.adb"
+  if [ "$DISTRIB_RELEASE" != SNAPSHOT ]; then
+    printf '%s\n' '此软件源适用于官方 OpenWrt 主线 SNAPSHOT。' >&2
+    exit 1
+  fi
+  url="$base/openwrt/apk/snapshots/packages/$DISTRIB_ARCH/packages.adb"
   wget -O /dev/null "$url"
   tmp_key=$(mktemp "${key}.XXXXXX")
   tmp_list=''
@@ -56,7 +56,7 @@ apk add luci-theme-aurora
 
 ## FullCone
 
-FullCone 收录在最新稳定版和主线 SNAPSHOT 的通用源中，覆盖 `x86/64` 和 `rockchip/armv8`。每个目标采用与官方当前固件内核 ABI 匹配的一批构建。FullCone 版 `nftables-json` 和 `libnftnl11` 会和官方同名包一起参与 APK 选包。
+FullCone 收录在 SNAPSHOT 索引中，覆盖 `x86/64` 和 `rockchip/armv8`。每个目标采用与官方当前固件内核 ABI 匹配的一批构建。FullCone 版 `nftables-json` 和 `libnftnl11` 会和官方同名包一起参与 APK 选包。
 
 1. 按前文添加通用源。
 2. 运行 `apk list --installed --manifest kernel`，到[软件源首页的 FullCone 列表](https://aethersailor.github.io/openwrt-package-feed/#fullcone)核对目标和完整内核包版本。
@@ -76,7 +76,7 @@ Attended Sysupgrade 会把目标版本、设备型号和要保留的软件包清
 
 ### 安装升级工具
 
-`owut` 提供 SSH 命令，`luci-app-attendedsysupgrade` 提供 LuCI 中的「系统 → 值守式系统升级」页面。`owut` 随通用源发布，同一架构的稳定版和 SNAPSHOT 各使用对应的构建。
+`owut` 提供 SSH 命令，`luci-app-attendedsysupgrade` 提供 LuCI 中的「系统 → 值守式系统升级」页面。`owut` 随 SNAPSHOT 索引发布。
 
 刷新索引，查看 `owut` 候选版本，再安装或更新升级工具。
 
@@ -148,7 +148,7 @@ owut download
 owut install
 ```
 
-稳定版设备可沿用固定的 `release` 地址升级固件。待固件更新到最新稳定版后，再使用本源安装或更新软件包。跨稳定版与 SNAPSHOT 升级时，在构建前用 `owut blob` 核对提交给 ASU 的源地址是否对应目标渠道。
+构建前可通过 `owut blob` 核对提交给 ASU 的 SNAPSHOT 索引地址、公钥和目标固件版本。
 
 ### LuCI 会使用 repositories_mode 吗？
 
@@ -257,27 +257,6 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 </details>
 
 <details>
-<summary>AirPi AP3000M 风扇控制 · <code>luci-app-airpi-fancontrol</code></summary>
-
-在 LuCI 中设置 AP3000M 的风扇曲线。同步上游为 OpenWrt 当前稳定系列发布的应用和 `kmod-airpi-gpio-fan`。搭载 8 GB eMMC 的型号使用硬件 PWM，搭载 16 GB eMMC 的型号需要与固件内核匹配的驱动，请按上游说明确认。[上游仓库](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)
-
-</details>
-
-<details>
-<summary>鼎桥 MT5700M 模组管理 · <code>luci-app-mt5700m</code></summary>
-
-在 LuCI 中管理 MT5700M 5G 模组的拨号、频段和短信。按 OpenWrt 最新稳定版的完整版本号选择上游发布归档，同步其中的应用、简体中文包和 `mt5700m-transport`。三个包位于 `aarch64_cortex-a53` 索引。[上游仓库](https://github.com/FAN789/luci-app-mt5700m)
-
-</details>
-
-<details>
-<summary>MosDNS · <code>mosdns</code>、<code>luci-app-mosdns</code></summary>
-
-DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定系列发布的全部 APK，包括 LuCI、简体中文包、`geo2txt`、`v2ray-geoip` 和 `v2ray-geosite`，覆盖上游归档提供的架构。[上游仓库](https://github.com/sbwml/luci-app-mosdns)
-
-</details>
-
-<details>
 <summary>Bandix · <code>luci-app-bandix</code></summary>
 
 按设备或接口查看实时流量、连接和历史统计。同步核心服务 `bandix`、LuCI 界面和简体中文包。[核心服务](https://github.com/timsaya/openwrt-bandix) · [LuCI 界面](https://github.com/timsaya/luci-app-bandix)
@@ -352,7 +331,7 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 <details>
 <summary>SmartDNS · <code>smartdns</code></summary>
 
-本仓库为主线 SNAPSHOT 构建 SmartDNS 本体和 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。两个架构共用 LuCI 和简体中文 APK。迁移期间，正式版索引沿用已发布的正式版包。 [构建工作流](.github/workflows/schedule-feed.yml) · [正式版构建记录](https://github.com/Aethersailor/smartdns-openwrt-build)
+本仓库为主线 SNAPSHOT 构建 SmartDNS 本体和 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。两个架构共用 LuCI 和简体中文 APK。 [构建工作流](.github/workflows/schedule-feed.yml)
 
 </details>
 
@@ -385,7 +364,7 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 
 ## 同步与发布
 
-普通包在北京时间 00:41 和 12:41 检查上游源码、构建配方和发布产物。AirPi、MT5700M 和 MosDNS 的上游产物文件名包含 OpenWrt 版本。正式版入口按上游命名匹配完整版本号或发行系列。 [OpenWrt 官方版本数据](https://downloads.openwrt.org/.versions.json)
+普通包在北京时间 00:41 和 12:41 检查上游源码、构建配方和发布产物。
 
 FullCone 每小时检查 SNAPSHOT 的目标和完整内核 ABI。出现缺少匹配模块的目标时，自动用对应 SDK 构建。已构建的 ABI 产物在仓库 Release 中保留。 [构建清单](builds.json) · [更新检查工作流](.github/workflows/schedule-feed.yml)
 

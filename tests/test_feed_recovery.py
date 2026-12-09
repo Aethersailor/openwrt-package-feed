@@ -56,20 +56,15 @@ class PublishRecoveryTest(unittest.TestCase):
             url = urlsplit(req.full_url)
             if url.hostname == "api.github.com":
                 return opener.open(self.base + url.path, **kwargs)
-            if url.hostname == "downloads.openwrt.org":
-                self.assertEqual(url.path, "/.versions.json")
-                return opener.open(self.base + url.path, **kwargs)
             self.assertEqual(url.hostname, "127.0.0.1")
             return opener.open(req, **kwargs)
 
         catalog = self.root / "releases.json"
-        (self.web / ".versions.json").write_text(json.dumps({"stable_version": "25.12.6"}))
         catalog.write_text(json.dumps({"releases": [
             {"repository": "fixtures/alpha"}, {"repository": "fixtures/bravo"},
         ]}))
         self.enterContext(patch("feed_sources.urlopen", local_open))
         self.enterContext(patch.multiple(feed, ROOT=self.root, CATALOG=catalog, PUBLISHED_FEED=self.base + "/site"))
-        self.enterContext(patch.object(feed, "build_resolvers", return_value={}))
         self.enterContext(patch.dict(os.environ))
         os.environ.pop("GH_TOKEN", None)
 
@@ -103,18 +98,17 @@ class PublishRecoveryTest(unittest.TestCase):
 
     def assert_published(self, alpha, bravo, failed):
         site = self.web / "site"
-        paths = [f"openwrt/apk/{tree}/packages/x86_64"
-                 for tree in ("release", "snapshots")]
-        for path in paths:
-            self.assertEqual(json.loads((site / path / "index.json").read_bytes())["packages"],
-                             {"alpha": alpha, "bravo": bravo})
+        path = "openwrt/apk/snapshots/packages/x86_64"
+        self.assertEqual(json.loads((site / path / "index.json").read_bytes())["packages"],
+                         {"alpha": alpha, "bravo": bravo})
+        self.assertFalse((site / "openwrt/apk/release").exists())
         state = json.loads((site / "release-state.json").read_bytes())
         self.assertEqual(len(state.get("failed_sources", [])), int(failed))
         subprocess.run(["openssl", "dgst", "-sha256", "-verify", self.public,
                         "-signature", site / "release-state.sig", site / "release-state.json"], check=True)
         subprocess.run(["docker", "run", "--rm", "--network", "none", "-v", f"{site}:/feed:ro",
                         feed.APK_IMAGE, "apk", "--keys-dir", "/feed/keys", "verify",
-                        *(f"/feed/{path}/packages.adb" for path in paths)], check=True)
+                        f"/feed/{path}/packages.adb"], check=True)
 
     def test_updates_continue_and_failed_source_catches_up(self):
         self.release("alpha", "1.0-r1")

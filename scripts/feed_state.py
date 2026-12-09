@@ -76,7 +76,14 @@ def restore_file(site, base, relative, info):
 def retain_previous(site, base, previous, live, state, package_files):
     # Only replaced blobs need an overlap. A status-only deployment keeps the same generation.
     old = previous.get("blobs", {})
-    candidates = previous.get("retained", {}) if old.keys() == live.keys() else old
+    channels = previous.get("channels", {})
+    if any("release" in routes for routes in channels.values()):
+        # Retain overlap for the remaining Snapshot index during the channel cutover.
+        snapshots = {item["path"] for source, packages in previous["packages"].items()
+                     if "snapshot" in channels.get(source, ()) for item in packages}
+        candidates = {path: info for path, info in old.items() if path in snapshots}
+    else:
+        candidates = previous.get("retained", {}) if old.keys() == live.keys() else old
     candidates = {path: info for path, info in candidates.items()
                   if path not in live and Path(path).parent == package_files}
     used = sum(p.stat().st_size for p in site.rglob("*") if p.is_file())

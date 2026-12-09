@@ -7,12 +7,6 @@
       "repository": "Aethersailor/Rule-Bot-Client"
     },
     {
-      "repository": "Aethersailor/smartdns-openwrt-build",
-      "source_id": "Aethersailor/smartdns-openwrt-build:release",
-      "include_snapshot": true,
-      "apk_asset_pattern": "openwrt-{openwrt_stable_version}-(?:(?:aarch64_generic|x86_64)-smartdns(?:-ui)?|x86_64-luci-(?:app-smartdns|i18n-smartdns-zh-cn))\\.apk"
-    },
-    {
       "repository": "anothaDev/luci-theme-vantage"
     },
     {
@@ -53,20 +47,6 @@
       "apk_arch": "aarch64_cortex-a53"
     },
     {
-      "repository": "LianXia233/luci-app-airpi3000m-fancontrol",
-      "apk_asset_pattern": ".+_openwrt-{openwrt_stable_series}\\.apk",
-      "apk_arch": "aarch64_cortex-a53"
-    },
-    {
-      "repository": "FAN789/luci-app-mt5700m",
-      "apk_archive_pattern": "mt5700m-v[0-9.]+-openwrt-{openwrt_stable_version}-mediatek-filogic\\.tar\\.gz",
-      "apk_arch": "aarch64_cortex-a53"
-    },
-    {
-      "repository": "sbwml/luci-app-mosdns",
-      "apk_archive_pattern": "(?P<arch>[a-z0-9][a-z0-9_.-]+)-openwrt-{openwrt_stable_series}\\.tar\\.gz"
-    },
-    {
       "repository": "timsaya/openwrt-bandix"
     },
     {
@@ -104,14 +84,10 @@
     },
     {
       "repository": "byizmysh/SWFence"
+    },
+    {
+      "repository": "Aethersailor/openwrt-package-feed",
+      "source_id": "build:bluetooth"
     }
-  ],
-  "openwrt_fullcone": {
-    "repository": "Aethersailor/openwrt-fullcone",
-    "targets": {
-      "x86/64": "x86_64",
-      "rockchip/armv8": "aarch64_generic"
-    }
-  },
-  "immortalwrt_tools": true
+  ]
 }
