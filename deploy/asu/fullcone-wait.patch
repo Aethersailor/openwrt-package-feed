@@ -1,0 +1,64 @@
+--- a/layout/api.py
++++ b/layout/api.py
+@@ -7,4 +7,6 @@
+ from httpx import HTTPError
+ from rq.job import Job
++
++from fullcone_wait import pin_revision
+
+ from asu.build import build
+@@ -179,5 +181,5 @@
+         imagebuilder_status = "failed"
+
+-    elif job.is_queued:
++    elif job.is_queued or job.is_scheduled:
+         queue_position = job.get_position() or 0
+         response.update(status=202, detail="queued", queue_position=queue_position)
+@@ -296,4 +298,5 @@
+     r2s_opp = use_r2s_opp(request.app, build_request)
+     xgp_builder = select_xgp_builder(build_request)
++    pin_revision(build_request, settings.upstream_url)
+     request_hash: str = get_request_hash(build_request)
+     job_meta = None
+--- a/layout/build.py
++++ b/layout/build.py
+@@ -14,4 +14,6 @@
+ from podman import errors
+ from rq.utils import parse_timeout
++
++from fullcone_wait import uses_fullcone, wait_for_module
+
+ from asu.build_request import BuildRequest
+@@ -572,4 +574,7 @@
+ def build(build_request: BuildRequest, job=None):
+     try:
++        if uses_fullcone(build_request):
++            if retry := wait_for_module(build_request, job or get_current_job(), settings.upstream_url):
++                return retry
+         result = _build(build_request, job)
+     except Exception as exc:
+--- a/podman-compose.yml
++++ b/podman-compose.yml
+@@ -5,7 +5,9 @@
+     command: uv run uvicorn --host 0.0.0.0 --reload --reload-include asu.toml asu.main:app
+     environment:
++      PYTHONPATH: /opt/openwrt-feed-abi/scripts:/opt/openwrt-feed-abi/deploy/asu:/app
+       REDIS_URL: redis://redis:6379/0
+     volumes:
+     - ./asu.toml:/app/asu.toml:ro
++    - /opt/openwrt-feed-abi:/opt/openwrt-feed-abi:ro
+     - ./public/store:/public/store:ro
+     - ./layout/api.py:/app/asu/routers/api.py:ro
+@@ -21,9 +23,11 @@
+     image: localhost/openwrt-asu:de08b1dd64e4ed9ebc8413cd67e9459892708213
+     restart: unless-stopped
+-    command: uv run rqworker --logging_level INFO
++    command: uv run rqworker --with-scheduler --logging_level INFO
+     environment:
++      PYTHONPATH: /opt/openwrt-feed-abi/scripts:/opt/openwrt-feed-abi/deploy/asu:/app
+       REDIS_URL: redis://redis:6379/0
+     volumes:
+     - ./asu.toml:/app/asu.toml:ro
++    - /opt/openwrt-feed-abi:/opt/openwrt-feed-abi:ro
+     - ./public:/public:rw
+     - ./podman.sock:/var/podman.sock:rw

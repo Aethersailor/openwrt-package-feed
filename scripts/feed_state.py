@@ -13,11 +13,11 @@ from urllib.parse import quote
 from feed_sources import download, verified_asset_to
 
 
-def read_state(base, public_key, work):
+def read_state(base, public_key, work, fetch=download):
     headers = {"Cache-Control": "no-cache"}
     try:
-        payload = download(f"{base}/release-state.json", headers)
-        signature = download(f"{base}/release-state.sig", headers)
+        payload = fetch(f"{base}/release-state.json", headers)
+        signature = fetch(f"{base}/release-state.sig", headers)
     except HTTPError as error:
         if error.code != 404:
             raise

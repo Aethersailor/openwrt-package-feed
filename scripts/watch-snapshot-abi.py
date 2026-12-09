@@ -5,17 +5,13 @@ import json
 import os
 from pathlib import Path
 import subprocess
-from tempfile import TemporaryDirectory
 import time
 from urllib.request import Request, urlopen
 
-from feed_sources import OPENWRT_DOWNLOADS
-from feed_state import read_state
-from snapshot_sdk import ROOT, profile
+from fullcone_status import TARGETS, official_profile, published_kernels
 
 
 REPOSITORY = "Aethersailor/openwrt-package-feed"
-FEED = "https://aethersailor.github.io/openwrt-package-feed"
 
 
 def github(path, token, body=None):
@@ -41,26 +37,15 @@ def installation_token(now):
 
 
 def official_kernels():
-    targets = json.loads((ROOT / "builds.json").read_text())["targets"]
     kernels = {}
-    for arch, target in targets.items():
+    for target in TARGETS:
         try:
-            with urlopen(f"{OPENWRT_DOWNLOADS}/snapshots/targets/{target}/profiles.json", timeout=15) as response:
-                kernels[target] = profile(target, arch, response.read())["kernel"]
+            kernels[target] = official_profile(target)["kernel"]
         except (OSError, ValueError, KeyError) as error:
             print(f"Deferred {target}: {error}", flush=True)
     if not kernels:
         raise RuntimeError("No official Snapshot target could be read")
     return kernels
-
-
-def published_kernels():
-    with TemporaryDirectory() as temporary:
-        state = read_state(FEED, ROOT / "keys/aethersailor-feed.pem", Path(temporary))
-    if not state:
-        raise ValueError("Could not authenticate the feed state")
-    return {batch["target"]: batch["kernel"] for release in state["releases"]
-            if (batch := release.get("fullcone")) and batch["channel"] == "main"}
 
 
 def dispatch(token):

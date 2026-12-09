@@ -389,6 +389,8 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 
 ASU 主机每 5 分钟读取两个目标的官方 SNAPSHOT 内核 ABI。如果签名软件源缺少匹配模块，主机通过仅获本仓库 Actions 写权限的 GitHub App 触发 FullCone 工作流。同一批构建在途时复用该任务，失败后逐步延长重试间隔。GitHub 每 12 小时也独立检查 FullCone 源码、补丁和内核 ABI。已构建的 ABI 产物保存在仓库 Release 中。[定时器](deploy/openwrt-feed-abi.timer) · [构建清单](builds.json)
 
+自建 ASU 收到使用本源并请求 FullCone 模块、LuCI 应用或翻译的 SNAPSHOT 请求后，会在启动 ImageBuilder 前核对目标 ABI。模块尚未就绪时，客户端可以用原请求编号继续查询，服务端每分钟重试一次，最多重试 45 次。等待期间构建进程可以处理其他请求。客户端明确指定的固件修订和软件包版本仍按原请求校验。[ASU 集成补丁](deploy/asu/fullcone-wait.patch)
+
 软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。 [最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
