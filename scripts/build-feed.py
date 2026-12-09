@@ -807,7 +807,7 @@ def build(output, force, work, plan=None):
     incoming.mkdir(parents=True)
     with ThreadPoolExecutor(max_workers=6) as workers:
         for index, source in enumerate(sources):
-            if source.failed or not source_channels(source, release_version):
+            if source.failed or source.assets is None or not source_channels(source, release_version):
                 continue
             same = logical_release(source.release) == logical_release(source.previous)
             if (not force and same and previous.get("packages", {}).get(source.id)
