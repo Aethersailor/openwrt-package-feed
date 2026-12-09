@@ -618,7 +618,8 @@ def build(output, force, work, plan=None):
     records = previous.get("snapshot_builds", {})
     upstream = previous.get("snapshot_upstream", [])
     if plan is not None:
-        upstream = plan["upstream"]
+        if plan["regular"]:
+            upstream = plan["upstream"]
         records = update_records(records, plan["wanted"], upstream)
     if has_local_builds:
         sources.extend(snapshot_sources(previous, records, upstream))

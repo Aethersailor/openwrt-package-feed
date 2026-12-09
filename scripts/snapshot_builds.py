@@ -86,33 +86,24 @@ def previous_version(state, package, arch, base, minimum):
     return minimum
 
 
-def fullcone_inputs(profiles, regular, previous):
-    # A revision change with the same kernel does not make an installed module obsolete.
-    affected = {
-        arch for arch, row in profiles.items()
-        if regular or previous.get(slot("fullcone-module", arch), {}).get("kernel") != row["kernel"]
-        or slot("fullcone-nft", arch) not in previous or slot("fullcone-luci", "x86_64") not in previous
-    }
-    if not affected and not regular:
-        return {}
+def fullcone_inputs(profiles):
     upstream = github_json(IMMORTAL, "commits/master")["sha"]
     module = tree(IMMORTAL, MODULE, upstream)
+    module_files = {"Makefile": module["Makefile"]}
+    module_files.update({f"patches/{name}": digest for name, digest in
+                         tree(IMMORTAL, f"{MODULE}/patches", upstream).items() if name.endswith(".patch")})
     patches = [{name: digest for name, digest in tree(IMMORTAL, f"{path}/patches", upstream).items()
                 if re.fullmatch(r".*fullcone.*\.patch", name)} for path in NFT]
     inputs = {}
-    for arch in affected:
-        row = profiles[arch]
+    for arch, row in profiles.items():
         inputs[slot("fullcone-module", arch)] = {
-            "identity": [row["kernel"], module], "source": {"immortal": upstream},
+            "identity": [row["kernel"], module], "source": {"immortal": upstream, "module_files": module_files},
         }
-        # A complete set is required before a newly built module is offered by ASU.
-        if regular or slot("fullcone-nft", arch) not in previous:
-            inputs[slot("fullcone-nft", arch)] = {
-                "identity": [patches, [tree(OPENWRT, path, row["commit"]) for path in NFT]],
-                "source": {"immortal": upstream},
-            }
-    if regular or slot("fullcone-luci", "x86_64") not in previous:
-        inputs[slot("fullcone-luci", "x86_64")] = {"identity": [], "source": {}}
+        inputs[slot("fullcone-nft", arch)] = {
+            "identity": [patches, [tree(OPENWRT, path, row["commit"]) for path in NFT]],
+            "source": {"immortal": upstream},
+        }
+    inputs[slot("fullcone-luci", "x86_64")] = {"identity": [], "source": {}}
     return inputs
 
 
@@ -174,7 +165,8 @@ def fingerprints_for(name, recipe, item, current):
         "owut": ["scripts/build-owut.sh", "patches/owut/*.patch", "patches/owut-package/*.patch"],
     }.get(recipe["builder"], [f"scripts/build-{recipe['builder']}.sh"])
     if name == "fullcone-module":
-        paths += ["packages/fullcone/fullconenat-nft/Makefile", "packages/fullcone/fullconenat-nft/patches/*.patch"]
+        paths += ["scripts/build-fullcone-module.sh", "packages/fullcone/fullconenat-nft/Makefile",
+                  "packages/fullcone/fullconenat-nft/patches/*.patch"]
     if name == "fullcone-luci":
         paths.append("scripts/build-fullcone-luci.sh")
         paths.extend(sorted(path.relative_to(ROOT).as_posix()
@@ -195,10 +187,6 @@ def make_plan(regular, state):
             print(f"Deferred {target}: {error}", file=sys.stderr)
     previous = state.get("snapshot_builds", {})
     discovered = {}
-    try:
-        discovered.update(fullcone_inputs(profiles, regular, previous))
-    except DISCOVERY_ERRORS as error:
-        print(f"Deferred FullCone inputs: {error}", file=sys.stderr)
     if regular:
         for resolver in (smartdns_inputs, tools_inputs, bark_inputs, owut_inputs):
             try:
@@ -209,6 +197,8 @@ def make_plan(regular, state):
             discovered.update(fm350_inputs(state))
         except DISCOVERY_ERRORS as error:
             print(f"Deferred FM350 inputs: {error}", file=sys.stderr)
+    else:
+        discovered.update(fullcone_inputs(profiles))
 
     wanted, tasks = {}, defaultdict(list)
     upstream = set(state.get("snapshot_upstream", []))
@@ -241,7 +231,8 @@ def make_plan(regular, state):
 
     live_modules = [r["fullcone"] for r in state.get("releases", []) if r.get("fullcone", {}).get("channel") == "main"]
     stale = any(abi["arch"] in profiles and abi["kernel"] != profiles[abi["arch"]]["kernel"] for abi in live_modules)
-    matrix = [{"arch": arch, "profile": profiles[arch], "tasks": rows} for arch, rows in tasks.items()]
+    matrix = [{"arch": arch, "profile": profiles[arch], "tasks": rows,
+               "module_only": [row["name"] for row in rows] == ["fullcone-module"]} for arch, rows in tasks.items()]
     return {"regular": regular, "wanted": wanted, "upstream": sorted(upstream), "matrix": matrix,
             "kernels": {arch: row["kernel"] for arch, row in profiles.items()},
             "version_floor": state.get("packages", {}),
@@ -274,6 +265,14 @@ def update_records(previous, requested, upstream):
                 records[identity] = fresh
         except DISCOVERY_ERRORS as error:
             print(f"Deferred {tag}: {error}", file=sys.stderr)
+    # Keep a new module out of the live set while its changed userspace companion is missing.
+    for arch in catalog()["targets"]:
+        nft, module = slot("fullcone-nft", arch), slot("fullcone-module", arch)
+        if nft in requested and records.get(nft, {}).get("tag") != requested[nft] and module in requested:
+            if module in previous:
+                records[module] = previous[module]
+            else:
+                records.pop(module, None)
     return records
 
 

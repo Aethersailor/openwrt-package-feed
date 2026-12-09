@@ -387,12 +387,14 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 
 普通包在北京时间 00:41 和 12:41 检查上游源码、构建配方和发布产物。
 
-FullCone 每小时检查 SNAPSHOT 的目标和完整内核 ABI。出现缺少匹配模块的目标时，自动用对应 SDK 构建。已构建的 ABI 产物在仓库 Release 中保留。 [构建清单](builds.json) · [更新检查工作流](.github/workflows/schedule-feed.yml)
+ASU 主机每 5 分钟读取两个目标的官方 SNAPSHOT 内核 ABI。如果签名软件源缺少匹配模块，主机通过仅获本仓库 Actions 写权限的 GitHub App 触发 FullCone 工作流。同一批构建在途时复用该任务，失败后逐步延长重试间隔。GitHub 每 12 小时也独立检查 FullCone 源码、补丁和内核 ABI。已构建的 ABI 产物保存在仓库 Release 中。[定时器](deploy/openwrt-feed-abi.timer) · [构建清单](builds.json)
 
 软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。 [最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
 
-[更新检查工作流](.github/workflows/schedule-feed.yml) 合并同一轮的构建并刷新签名索引。小时轮次检查 FullCone，普通包沿用已发布状态。[索引发布工作流](.github/workflows/publish-feed.yml) 继续处理外部 Release 通知，也可以手动刷新索引。蓝牙提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)及各上游项目。
+FullCone 与普通包独立构建。同轮更新时，FullCone 配套包就绪即可签名并提交 Pages 发布。两个目标可以并行使用各自的官方 SDK，只有模块需要更新时，直接使用 SDK 的内核配置和符号表构建外置模块，并由 OpenWrt 检查依赖、生成 APK。各批次共用一个串行的签名索引发布流程。[构建工作流](.github/workflows/build-snapshot.yml) · [索引发布工作流](.github/workflows/publish-feed.yml)
 
-上游检查、构建、回归测试和 Pages 发布均使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流；届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
+索引发布工作流也接受外部 Release 通知和手动刷新。蓝牙提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)及各上游项目。
+
+软件包构建、回归测试和 Pages 发布使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流，届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)

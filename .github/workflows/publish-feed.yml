@@ -9,9 +9,9 @@ on:
         default: false
   workflow_call:
     inputs:
-      snapshot_plan:
-        type: boolean
-        default: false
+      plan_artifact:
+        type: string
+        default: ''
       force:
         type: boolean
         default: false
@@ -23,7 +23,7 @@ on:
 
 concurrency:
   group: github-pages
-  cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
@@ -40,9 +40,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
-        if: inputs.snapshot_plan
+        if: inputs.plan_artifact
         with:
-          name: snapshot-plan
+          name: ${{ inputs.plan_artifact }}
       - name: Check for releases and build signed feed
         id: feed
         env:
@@ -66,6 +66,7 @@ jobs:
         if: steps.feed.outputs.changed == 'true'
         with:
           path: site
+          name: github-pages-${{ inputs.plan_artifact || 'feed' }}
 
   deploy:
     needs: build
@@ -81,3 +82,5 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: github-pages-${{ inputs.plan_artifact || 'feed' }}

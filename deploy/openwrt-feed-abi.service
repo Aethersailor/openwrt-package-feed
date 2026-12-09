@@ -1,0 +1,16 @@
+[Unit]
+Description=Check official OpenWrt Snapshot kernels against the signed FullCone feed
+After=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=openwrt-feed-abi
+EnvironmentFile=/etc/openwrt-feed-abi.conf
+LoadCredentialEncrypted=github-app.pem:/etc/credstore.encrypted/openwrt-feed-abi.cred
+ExecStart=/usr/bin/python3 -B /opt/openwrt-feed-abi/scripts/watch-snapshot-abi.py
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+TimeoutStartSec=4min

@@ -1,0 +1,145 @@
+name: Build Snapshot packages
+
+on:
+  workflow_call:
+    inputs:
+      scope:
+        required: true
+        type: string
+      publish:
+        required: true
+        type: boolean
+    secrets:
+      APK_SIGNING_KEY:
+        required: true
+      XGP_RELEASE_READ_TOKEN:
+        required: false
+
+concurrency:
+  group: package-feed-checks-${{ inputs.scope }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check official Snapshot and package inputs
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REGULAR: ${{ inputs.scope == 'regular' }}
+        run: |
+          args=()
+          if [[ "$REGULAR" == true ]]; then
+            args+=(--regular)
+          fi
+          python3 scripts/snapshot_builds.py snapshot-plan.json "${args[@]}"
+          echo "matrix=$(jq -c .matrix snapshot-plan.json)" >> "$GITHUB_OUTPUT"
+          echo "publish=$(jq -c .publish snapshot-plan.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          name: snapshot-plan-${{ inputs.scope }}
+          path: snapshot-plan.json
+          retention-days: 3
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.matrix != '[]'
+    name: Build Snapshot ${{ matrix.arch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: snapshot-plan-${{ inputs.scope }}
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: contains(toJSON(matrix.tasks), 'smartdns-ui')
+        with:
+          node-version: '22'
+      - name: Install SDK build dependencies
+        env:
+          MODULE_ONLY: ${{ matrix.module_only }}
+        run: |
+          deps=(bc build-essential clang flex bison gawk gcc-multilib g++-multilib gettext kmod
+            libclang-dev libelf-dev libdw-dev liblz4-dev libncurses-dev libssl-dev libxml-parser-perl
+            libzstd-dev python3-dev python3-pyelftools python3-setuptools rsync swig unzip wget zlib1g-dev zstd)
+          if [[ "$MODULE_ONLY" == true ]]; then
+            deps=(build-essential gawk kmod libelf-dev rsync zstd)
+          fi
+          missing=()
+          for pkg in "${deps[@]}"; do
+            [[ $(dpkg-query -W -f='${db:Status-Status}' "$pkg" 2>/dev/null) == installed ]] || missing+=("$pkg")
+          done
+          if (( ${#missing[@]} )); then
+            sudo apt-get -qq update
+            sudo apt-get install -y --no-install-recommends "${missing[@]}"
+          fi
+      - name: Build and inspect the selected packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX_ROW: ${{ toJSON(matrix) }}
+        run: python3 scripts/build-snapshot.py build . "$RUNNER_TEMP/snapshot-packages"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: ${{ !cancelled() }}
+        with:
+          name: snapshot-packages-${{ inputs.scope }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/snapshot-packages/
+          retention-days: 3
+
+  store:
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.matrix != '[]' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: snapshot-packages-${{ inputs.scope }}-*
+          path: dist
+      - name: Sign and store successful builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+        run: python3 scripts/build-snapshot.py sign dist
+
+  publish:
+    needs: [plan, store]
+    if: >-
+      !cancelled() && needs.plan.outputs.publish == 'true' &&
+      (needs.store.result == 'success' || needs.store.result == 'skipped') &&
+      inputs.publish
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/publish-feed.yml
+    with:
+      plan_artifact: snapshot-plan-${{ inputs.scope }}
+    secrets:
+      APK_SIGNING_KEY: ${{ secrets.APK_SIGNING_KEY }}
+      XGP_RELEASE_READ_TOKEN: ${{ secrets.XGP_RELEASE_READ_TOKEN }}
