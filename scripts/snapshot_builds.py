@@ -20,7 +20,7 @@ from feed_state import read_state
 from fm350 import UPSTREAM as FM350_UPSTREAM, build_input, source_commit
 from bark_crypto import UPSTREAM as BARK_UPSTREAM
 from immortalwrt_feed import SOURCE_TREES
-from snapshot_sdk import profile
+from snapshot_sdk import fullcone_targets, profile
 
 
 FEED = "https://aethersailor.github.io/openwrt-package-feed"
@@ -180,7 +180,8 @@ def fingerprints_for(name, recipe, item, current):
 def make_plan(regular, state):
     config = catalog()
     profiles = {}
-    for arch, target in config["targets"].items():
+    targets = config["targets"] if regular else fullcone_targets(config)
+    for arch, target in targets.items():
         try:
             profiles[arch] = profile(target, arch)
         except DISCOVERY_ERRORS as error:
@@ -266,7 +267,7 @@ def update_records(previous, requested, upstream):
         except DISCOVERY_ERRORS as error:
             print(f"Deferred {tag}: {error}", file=sys.stderr)
     # Keep a new module out of the live set while its changed userspace companion is missing.
-    for arch in catalog()["targets"]:
+    for arch in fullcone_targets(catalog()):
         nft, module = slot("fullcone-nft", arch), slot("fullcone-module", arch)
         if nft in requested and records.get(nft, {}).get("tag") != requested[nft] and module in requested:
             if module in previous:
@@ -290,7 +291,7 @@ def assemble(records, upstream, active_kernels):
 
     for family, members in candidates.items():
         if family == "fullcone":
-            for arch, target in config["targets"].items():
+            for arch, target in fullcone_targets(config).items():
                 selected = [(identity, recipe) for identity, recipe in members
                             if identity.endswith(f":{arch}") or arch in recipe.get("shared", [])]
                 if any(identity not in records for identity, _ in selected):

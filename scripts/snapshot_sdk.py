@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 MIRROR = "https://mirror-03.infra.openwrt.org"
 
 
+def fullcone_targets(catalog):
+    return {arch: catalog["targets"][arch] for arch in catalog["recipes"]["fullcone-module"]["arches"]}
+
+
 def profile(target, arch, payload=None):
     if payload is None:
         payload = download(f"{OPENWRT_DOWNLOADS}/snapshots/targets/{target}/profiles.json")

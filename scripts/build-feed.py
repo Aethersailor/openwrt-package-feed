@@ -27,6 +27,7 @@ from build_releases import REPOSITORY
 from feed_sources import VERSION_TAG, download_to, resolve_release, verified_asset_to
 from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from snapshot_builds import assemble as assemble_snapshots, catalog as build_catalog, update_records
+from snapshot_sdk import fullcone_targets
 
 
 APK_IMAGE = "mirror.gcr.io/library/alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b"
@@ -379,7 +380,7 @@ def snapshot_sources(previous, records, upstream):
                 last = None
         managed.append(Source(source_id, {"repository": REPOSITORY}, last, release=release, assets=assets))
     active_ids = {source.id for source in managed}
-    for arch, target in build_catalog()["targets"].items():
+    for arch, target in fullcone_targets(build_catalog()).items():
         source_id = f"snapshot:fullcone:{arch}"
         if source_id not in active_ids:
             print(f"Waiting for a FullCone build compatible with the current {target} kernel", file=sys.stderr)

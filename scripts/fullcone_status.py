@@ -7,11 +7,11 @@ from urllib.request import Request, urlopen
 
 from feed_sources import OPENWRT_DOWNLOADS
 from feed_state import read_state
-from snapshot_sdk import ROOT, profile
+from snapshot_sdk import ROOT, fullcone_targets, profile
 
 
 FEED = "https://aethersailor.github.io/openwrt-package-feed"
-TARGETS = {target: arch for arch, target in json.loads((ROOT / "builds.json").read_text())["targets"].items()}
+TARGETS = {target: arch for arch, target in fullcone_targets(json.loads((ROOT / "builds.json").read_text())).items()}
 
 
 def fetch(url, headers=None):
