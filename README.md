@@ -257,6 +257,27 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 </details>
 
 <details>
+<summary>AirPi AP3000M 风扇控制 · <code>luci-app-airpi-fancontrol</code></summary>
+
+同步上游主包，由 `aarch64_cortex-a53` 索引提供。适用于使用硬件 PWM 的 AP3000M，例如 8 GB eMMC 版本。使用软件 GPIO PWM 的机型需要另行取得与固件内核 ABI 匹配的驱动。 [上游仓库](https://github.com/LianXia233/luci-app-airpi3000m-fancontrol)
+
+</details>
+
+<details>
+<summary>鼎桥 MT5700M 模组管理 · <code>luci-app-mt5700m</code></summary>
+
+同步上游的应用、简体中文包和 `mt5700m-transport`，三个包均由 `aarch64_cortex-a53` 索引提供。USB 内核模块来自目标固件对应的官方 SNAPSHOT 源。 [上游仓库](https://github.com/FAN789/luci-app-mt5700m)
+
+</details>
+
+<details>
+<summary>MosDNS · <code>mosdns</code>、<code>luci-app-mosdns</code></summary>
+
+同步上游归档中的 MosDNS 本体、LuCI、简体中文包、`geo2txt`、`v2ray-geoip` 和 `v2ray-geosite`，覆盖 `x86_64`、`aarch64_generic` 和 `aarch64_cortex-a53`。 [上游仓库](https://github.com/sbwml/luci-app-mosdns)
+
+</details>
+
+<details>
 <summary>Bandix · <code>luci-app-bandix</code></summary>
 
 按设备或接口查看实时流量、连接和历史统计。同步核心服务 `bandix`、LuCI 界面和简体中文包。[核心服务](https://github.com/timsaya/openwrt-bandix) · [LuCI 界面](https://github.com/timsaya/luci-app-bandix)
