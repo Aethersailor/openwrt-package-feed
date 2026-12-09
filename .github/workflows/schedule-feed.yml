@@ -1,6 +1,9 @@
 name: Check package feed updates
 
 on:
+  schedule:
+    - cron: '41 0-3,5-15,17-23 * * *'
+    - cron: '41 4,16 * * *'
   workflow_dispatch:
     inputs:
       scope:

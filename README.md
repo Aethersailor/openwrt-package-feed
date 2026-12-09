@@ -2,7 +2,7 @@
 
 本源是由 Aethersailor 维护的第三方 APK 软件源，面向官方 OpenWrt 主线 SNAPSHOT 和最新稳定版，补充官方源尚未收录或更新滞后的软件包。 [OpenWrt 官方下载](https://downloads.openwrt.org/)
 
-本源随官方最新稳定版更新，同时提供主线 SNAPSHOT。每个渠道按架构提供签名索引，两个渠道共用内容相同的 APK 文件。软件包的适用范围由其架构和依赖决定。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
+本源跟随官方 OpenWrt 主线 SNAPSHOT。设备迁移期间保留正式版索引。各渠道按架构提供签名索引，共用内容相同的 APK 文件。本源可与官方软件源同时启用，也可配合 `owut` 和允许使用本源的 Attended Sysupgrade（ASU）服务，在升级固件时保留插件。
 
 安装新软件包或升级指定软件包时，如果多个已启用的软件源提供同名包，`apk` 默认优先选择可满足依赖和版本约束的较高版本。添加软件源后，可用 `apk policy 包名` 查看各来源的候选版本。
 
@@ -182,7 +182,7 @@ LuCI Attended Sysupgrade 和 `owut` 共用 `attendedsysupgrade.server.url`。Ope
 <details>
 <summary>OWUT · <code>owut</code></summary>
 
-向 ASU 请求构建固件，并下载、校验和安装镜像。稳定版与主线 SNAPSHOT 分别跟随 OpenWrt 官方配方分支，使用对应 SDK 生成 `noarch` APK。安装阶段直接调用 `sysupgrade`，避免配置备份耗时触发 `rpcd` 超时。ASU 请求由独立的 `curl` 进程处理，避免 `owut` 因混用不同版本的 `libubox` 卡在读取概览、查询构建状态或下载镜像。[官方配方](https://github.com/openwrt/packages/tree/master/utils/owut) · [上游仓库](https://github.com/efahl/owut) · [构建工作流](.github/workflows/build-owut.yml)
+向 ASU 请求构建固件，并下载、校验和安装镜像。主线 SNAPSHOT 跟随 OpenWrt 官方 `master` 配方分支，以官方 SNAPSHOT SDK 生成 `noarch` APK。安装阶段直接调用 `sysupgrade`，避免配置备份耗时触发 `rpcd` 超时。ASU 请求由独立的 `curl` 进程处理，避免 `owut` 因混用不同版本的 `libubox` 卡在读取概览、查询构建状态或下载镜像。 [官方配方](https://github.com/openwrt/packages/tree/master/utils/owut) · [上游仓库](https://github.com/efahl/owut) · [构建工作流](.github/workflows/schedule-feed.yml)
 
 </details>
 
@@ -217,7 +217,7 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 <details>
 <summary>FM350-GL 模组管理 · <code>luci-app-fm350</code></summary>
 
-在 LuCI 中管理 Fibocom FM350-GL 5G 模组。`aarch64_cortex-a53` 使用上游 APK，`aarch64_generic` 由本仓库使用 ImmortalWrt 主线 SNAPSHOT SDK 构建。[上游仓库](https://github.com/LianXia233/luci-app-fm350) · [构建工作流](.github/workflows/build-fm350.yml)
+在 LuCI 中管理 Fibocom FM350-GL 5G 模组。`aarch64_cortex-a53` 使用上游 APK。本仓库使用官方 OpenWrt SNAPSHOT SDK 补充上游暂缺的 `aarch64_generic` APK。 [上游仓库](https://github.com/LianXia233/luci-app-fm350) · [构建工作流](.github/workflows/schedule-feed.yml)
 
 </details>
 
@@ -296,7 +296,7 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 
 向 Bark、企业微信等渠道发送路由器告警、设备上下线通知和定时报告。同步上游发布的主包和简体中文 APK。主包保留插件内的在线更新功能，安装时会添加上游的 APK 签名公钥。[上游仓库](https://github.com/zzsj0928/luci-app-pushbot)
 
-使用 Bark 加密推送时，另装 `pushbot-bark-crypto`。本源同步上游 APK，并使用 ImmortalWrt SNAPSHOT SDK 构建 `aarch64_generic` 包。[加密组件上游仓库](https://github.com/zzsj0928/pushbot-bark-crypto)
+使用 Bark 加密推送时，另装 `pushbot-bark-crypto`。本源同步上游 APK，并使用官方 OpenWrt SNAPSHOT SDK 补充上游暂缺的 `aarch64_generic` 包。 [加密组件上游仓库](https://github.com/zzsj0928/pushbot-bark-crypto)
 
 </details>
 
@@ -352,14 +352,14 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 <details>
 <summary>SmartDNS · <code>smartdns</code></summary>
 
-正式版和主线 SNAPSHOT 索引共用 SmartDNS 本体、LuCI、简体中文包和 WebUI。APK 由 OpenWrt 最新正式版的 SDK 构建，覆盖 `aarch64_generic` 与 `x86_64`。正式版滚动期间，SNAPSHOT 索引继续提供上一批已验证的 APK，直到新包可用。 [构建仓库](https://github.com/Aethersailor/smartdns-openwrt-build)
+本仓库为主线 SNAPSHOT 构建 SmartDNS 本体和 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。两个架构共用 LuCI 和简体中文 APK。迁移期间，正式版索引沿用已发布的正式版包。 [构建工作流](.github/workflows/schedule-feed.yml) · [正式版构建记录](https://github.com/Aethersailor/smartdns-openwrt-build)
 
 </details>
 
 <details>
 <summary>ImmortalWrt 工具源码构建</summary>
 
-以下软件包跟踪 ImmortalWrt 的源码。GitHub Actions 每 6 小时检查源码提交和 OpenWrt 最新稳定版，使用该版的 Rockchip 和 x86 SDK 编译。每个架构的成品均在最新稳定版和主线 SNAPSHOT 上验证依赖，并纳入对应渠道和架构的签名索引。 [工具源码](https://github.com/immortalwrt/immortalwrt/tree/master/package/emortal) · [LuCI 源码](https://github.com/immortalwrt/luci/tree/master/applications) · [构建工作流](.github/workflows/build-immortalwrt-tools.yml)
+以下软件包跟踪 ImmortalWrt 的源码。GitHub Actions 每 12 小时检查相关源码，使用官方 OpenWrt SNAPSHOT SDK 构建发生变化的包，并验证其依赖。 [工具源码](https://github.com/immortalwrt/immortalwrt/tree/master/package/emortal) · [LuCI 源码](https://github.com/immortalwrt/luci/tree/master/applications) · [构建工作流](.github/workflows/schedule-feed.yml)
 
 | 功能 | 软件包 | 软件包架构 |
 | --- | --- | --- |
@@ -385,14 +385,14 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 
 ## 同步与发布
 
-[发布工作流](.github/workflows/publish-feed.yml) 每 6 小时检查一次上游。AirPi、MT5700M 和 MosDNS 的上游产物文件名包含 OpenWrt 版本。发布器读取 OpenWrt 公布的最新稳定版，按上游命名匹配完整版本号或发行系列。 [OpenWrt 官方版本数据](https://downloads.openwrt.org/.versions.json)
+普通包在北京时间 00:41 和 12:41 检查上游源码、构建配方和发布产物。AirPi、MT5700M 和 MosDNS 的上游产物文件名包含 OpenWrt 版本。正式版入口按上游命名匹配完整版本号或发行系列。 [OpenWrt 官方版本数据](https://downloads.openwrt.org/.versions.json)
 
-SmartDNS 和 FullCone 在各自的构建仓库独立发布。SmartDNS 每小时检查一次，FullCone 每 6 小时检查一次。私有源在每轮同步时收录已成功发布的 APK。 [SmartDNS 构建工作流](https://github.com/Aethersailor/smartdns-openwrt-build/actions/workflows/build.yml) · [FullCone 构建工作流](https://github.com/Aethersailor/openwrt-fullcone/actions/workflows/build.yml)
+FullCone 每小时检查 SNAPSHOT 的目标和完整内核 ABI。出现缺少匹配模块的目标时，自动用对应 SDK 构建。已构建的 ABI 产物在仓库 Release 中保留。 [构建清单](builds.json) · [更新检查工作流](.github/workflows/schedule-feed.yml)
 
 软件包、目录配置或发布程序有变更时才重建软件源。单个来源暂时不可用时，其他来源照常更新。已有的软件包继续提供最近一次验证成功的版本，首次接入的来源等到首次验证成功再收录。下一轮检查会自动重试。 [最近的检查记录](https://github.com/Aethersailor/openwrt-package-feed/actions/workflows/publish-feed.yml)
 
 发布器用仓库公钥验证线上 `release-state.json` 的分离签名 `release-state.sig`，再按清单中的 SHA-256 复用文件。上游归档变化或缓存文件校验失败时，会重新下载并校验上游归档。首次建立可信状态时需要所有配置来源可用。各架构共享内容相同的 APK；在 Pages 容量允许的范围内，软件源还保留上一代被替换的 APK，方便已取得旧索引的设备完成下载。
 
-[更新检查工作流](.github/workflows/schedule-feed.yml) 每 6 小时并行检查 FM350、Bark 加密组件和 ImmortalWrt 工具包。`owut` 在每天北京时间 02:41 的轮次检查，稳定版按 OpenWrt 公布的最新稳定版选择配方分支和 SDK，主线 SNAPSHOT 跟随 `master` 配方分支。有可复用的产物就跳过 SDK 编译。各项检查和构建结束后统一刷新签名索引，构建失败的来源沿用上次成功发布的包。[索引发布工作流](.github/workflows/publish-feed.yml) 提供单独的刷新入口，也可由独立构建仓在发版完成后触发。索引发布串行执行，只有检测到变更才自动部署。手动跑完整轮时使用更新检查工作流。蓝牙构建已暂停，软件源固定提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。对应源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)与各上游项目。
+[更新检查工作流](.github/workflows/schedule-feed.yml) 合并同一轮的构建并刷新签名索引。小时轮次检查 FullCone，普通包沿用已发布状态。[索引发布工作流](.github/workflows/publish-feed.yml) 继续处理外部 Release 通知，也可以手动刷新索引。蓝牙提供三个架构的 [r2 包组](https://github.com/Aethersailor/openwrt-package-feed/releases/tag/bluetooth-af349573a06e4c87)。源码、许可证和构建记录见[软件源首页](https://aethersailor.github.io/openwrt-package-feed/)及各上游项目。
 
 上游检查、构建、回归测试和 Pages 发布均使用 GitHub 托管运行器。发布程序或测试变更时，[回归工作流](.github/workflows/test-feed.yml) 使用临时软件源验证故障隔离和自动恢复。公开仓库连续 60 天无活动时，GitHub 会停用定时工作流；届时可在仓库的 Actions 页面重新启用。[GitHub 定时任务说明](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows)
