@@ -176,9 +176,9 @@ def fingerprints_for(name, recipe, item, current):
     if name == "fullcone-module":
         paths += ["packages/fullcone/fullconenat-nft/Makefile", "packages/fullcone/fullconenat-nft/patches/*.patch"]
     if name == "fullcone-luci":
-        paths += ["packages/fullcone/luci-app-fullcone/**/*"]
-        paths = [path for pattern in paths for path in
-                 (p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern) if p.is_file())]
+        paths.append("scripts/build-fullcone-luci.sh")
+        paths.extend(sorted(path.relative_to(ROOT).as_posix()
+                            for path in ROOT.glob("packages/fullcone/luci-app-fullcone/**/*") if path.is_file()))
     inputs = [item["identity"], current["target"], recipe, packaging_digest(*paths)]
     if changes := runtime_abi_changes(current["commit"], name):
         inputs.append(changes)

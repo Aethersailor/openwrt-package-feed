@@ -62,6 +62,8 @@ def compile_group(builder, tasks, sdk, state, work, output):
             "sdk": sdk, "arch": arch, "rust": rust[arch], "components": components,
         }))
     elif builder == "fullcone":
+        if all(row["name"] == "fullcone-luci" for row in tasks):
+            builder = "fullcone-luci"
         env["BUILD_REVISION"] = str(release_floor(
             state, ["kmod-nft-fullcone", "libnftnl11", "nftables-json"], arch, 110,
         ))
