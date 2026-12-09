@@ -6,6 +6,7 @@ output=$(realpath -m "$2")
 arch=$3
 scripts=$(dirname "$(realpath "$0")")
 work=$(mktemp -d "${RUNNER_TEMP:?}/immortalwrt-tools-sdk-XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$output"
 cd "$work"
 
@@ -27,6 +28,12 @@ download_sdk_file() {
     fi
 }
 
+mkdir sdk
+if [[ -n ${OPENWRT_SDK:-} ]]; then
+    sdk_sha=${OPENWRT_SDK_SHA256:?}
+    sdk_revision=${OPENWRT_SDK_REVISION:?}
+    tar --zstd -xf "$OPENWRT_SDK" --strip-components=1 -C sdk
+else
 download_sdk_file sha256sums
 archive=$(awk -v prefix="*openwrt-sdk-$version-${target//\//-}_" \
     'index($2,prefix)==1 && $2 ~ /\.Linux-x86_64\.tar\.zst$/ {print substr($2,2)}' sha256sums)
@@ -38,9 +45,9 @@ if ! python3 "$scripts/download_openwrt.py" "$sdk_url/$archive" "$archive"; then
 fi
 awk -v name="*$archive" '$2==name || $2=="*version.buildinfo"' sha256sums | sha256sum -c -
 sdk_revision=$(cat version.buildinfo)
-mkdir sdk
 tar --zstd -xf "$archive" --strip-components=1 -C sdk
 rm -- "$archive"
+fi
 cd sdk
 
 ./scripts/feeds update base packages luci
@@ -120,8 +127,10 @@ for name in "${sources[@]}" "${translations[@]}"; do
         '
 done > "$work/packages.jsonl"
 
-# Test the exact same APKs with the two official systems' dependencies.
-for tree in "releases/$version" snapshots; do
+# Test the candidate with the corresponding official repositories.
+trees=(snapshots)
+[[ $version == SNAPSHOT ]] || trees=("releases/$version" snapshots)
+for tree in "${trees[@]}"; do
     repo="$base/$tree"
     check_root="$work/check-${tree##*/}"
     mkdir "$check_root"

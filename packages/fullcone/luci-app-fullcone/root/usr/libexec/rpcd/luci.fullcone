@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-License-Identifier: Apache-2.0
+set -e
+
+case "${1:-}" in
+    list)
+        printf '%s\n' '{"status":{},"start":{"ipv4":0,"ipv6":0},"result":{},"apply":{"ipv4":0,"ipv6":0},"disable":{}}'
+        ;;
+    call)
+        if [ "${2:-}" = status ]; then
+            exec /usr/libexec/fullcone status
+        fi
+        if [ "${2:-}" = result ]; then
+            cat /var/run/openwrt-fullcone/result 2>/dev/null || printf '{}\n'
+            exit 0
+        fi
+
+        . /usr/share/libubox/jshn.sh
+        code=0
+        case "${2:-}" in
+            apply|start)
+                json_load "$(cat)"
+                ipv4='' ipv6=''
+                json_get_vars ipv4 ipv6
+                output=$(/usr/libexec/fullcone "$2" "$ipv4" "$ipv6" 2>&1) || code=$?
+                ;;
+            disable)
+                output=$(/usr/libexec/fullcone disable 2>&1) || code=$?
+                ;;
+            *) exit 1 ;;
+        esac
+        json_init
+        json_add_int code "$code"
+        if [ "$2" = start ] && [ "$code" = 0 ]; then
+            json_add_int id "$output"
+        else
+            json_add_string output "$output"
+        fi
+        json_dump
+        ;;
+    *) exit 1 ;;
+esac

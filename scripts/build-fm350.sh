@@ -5,6 +5,7 @@ plan=$(realpath "$1")
 output=$(realpath -m "$2")
 mkdir -p "$output"
 work=$(mktemp -d "${RUNNER_TEMP:?}/fm350-sdk-XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 
 package=luci-app-fm350
@@ -13,6 +14,13 @@ commit=$(jq -er .source_commit "$plan")
 expected="$package-$version.apk"
 target=https://downloads.immortalwrt.org/snapshots/targets/rockchip/armv8
 
+mkdir sdk
+if [[ -n ${OPENWRT_SDK:-} ]]; then
+    sdk=${OPENWRT_SDK##*/}
+    snapshot=${OPENWRT_SDK_REVISION:?}
+    sdk_sha=${OPENWRT_SDK_SHA256:?}
+    tar --zstd -xf "$OPENWRT_SDK" --strip-components=1 -C sdk
+else
 curl --fail --silent --show-error --location --retry 3 -O "$target/sha256sums"
 sdk=$(awk '$2 ~ /^\*immortalwrt-sdk-rockchip-armv8_.*\.Linux-x86_64\.tar\.zst$/ {print substr($2, 2); exit}' sha256sums)
 test -n "$sdk"
@@ -20,11 +28,10 @@ sdk_sha=$(awk -v name="*$sdk" '$2 == name {print $1}' sha256sums)
 curl --fail --silent --show-error --location --retry 3 -O "$target/$sdk" -O "$target/version.buildinfo"
 awk -v name="*$sdk" '$2 == name || $2 == "*version.buildinfo"' sha256sums | sha256sum -c -
 snapshot=$(cat version.buildinfo)
-echo "Building $expected with $snapshot ($sdk)"
-
-mkdir sdk
 tar --zstd -xf "$sdk" --strip-components=1 -C sdk
 rm -- "$sdk"
+fi
+echo "Building $expected with $snapshot ($sdk)"
 mkdir -p "sdk/package/$package"
 curl --fail --silent --show-error --location --retry 3 \
     "https://codeload.github.com/LianXia233/luci-app-fm350/tar.gz/$commit" |

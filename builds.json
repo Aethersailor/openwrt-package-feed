@@ -1,0 +1,21 @@
+{
+  "targets": {
+    "aarch64_generic": "rockchip/armv8",
+    "x86_64": "x86/64"
+  },
+  "recipes": {
+    "fullcone-module": {"builder": "fullcone", "family": "fullcone", "arches": ["x86_64", "aarch64_generic"], "outputs": ["kmod-nft-fullcone"]},
+    "fullcone-nft": {"builder": "fullcone", "family": "fullcone", "arches": ["x86_64", "aarch64_generic"], "outputs": ["libnftnl11", "nftables-json"]},
+    "fullcone-luci": {"builder": "fullcone", "family": "fullcone", "arches": ["x86_64"], "shared": ["x86_64", "aarch64_generic"], "outputs": ["luci-app-fullcone", "luci-i18n-fullcone-zh-cn"]},
+    "smartdns-core": {"builder": "smartdns", "family": "smartdns", "arches": ["x86_64", "aarch64_generic"], "outputs": ["smartdns"]},
+    "smartdns-ui": {"builder": "smartdns", "family": "smartdns", "arches": ["x86_64", "aarch64_generic"], "outputs": ["smartdns-ui"]},
+    "smartdns-luci": {"builder": "smartdns", "family": "smartdns", "arches": ["x86_64"], "shared": ["x86_64", "aarch64_generic"], "outputs": ["luci-app-smartdns", "luci-i18n-smartdns-zh-cn"]},
+    "autocore": {"builder": "immortalwrt-tools", "family": "immortalwrt:autocore", "arches": ["x86_64", "aarch64_generic"], "outputs": ["autocore"]},
+    "cpufreq": {"builder": "immortalwrt-tools", "family": "immortalwrt:cpufreq", "arches": ["aarch64_generic"], "outputs": ["cpufreq"]},
+    "luci-app-cpufreq": {"builder": "immortalwrt-tools", "family": "immortalwrt:luci-app-cpufreq", "arches": ["aarch64_generic"], "outputs": ["luci-app-cpufreq", "luci-i18n-cpufreq-zh-cn"]},
+    "luci-app-ramfree": {"builder": "immortalwrt-tools", "family": "immortalwrt:luci-app-ramfree", "arches": ["x86_64"], "shared": ["x86_64", "aarch64_generic"], "outputs": ["luci-app-ramfree", "luci-i18n-ramfree-zh-cn"]},
+    "fm350": {"builder": "fm350", "family": "build:fm350", "arches": ["aarch64_generic"], "outputs": ["luci-app-fm350"]},
+    "bark": {"builder": "pushbot-bark-crypto", "family": "Aethersailor/openwrt-package-feed", "arches": ["aarch64_generic"], "outputs": ["pushbot-bark-crypto"]},
+    "owut": {"builder": "owut", "family": "build:owut:snapshot", "arches": ["x86_64"], "shared": ["noarch"], "outputs": ["owut"]}
+  }
+}

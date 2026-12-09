@@ -1,0 +1,22 @@
+{
+	"luci-app-fullcone": {
+		"description": "Manage FullCone NAT settings",
+		"read": {
+			"ubus": {
+				"luci.fullcone": [
+					"status"
+				]
+			}
+		},
+		"write": {
+			"ubus": {
+				"luci.fullcone": [
+					"start",
+					"result",
+					"apply",
+					"disable"
+				]
+			}
+		}
+	}
+}

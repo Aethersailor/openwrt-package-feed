@@ -6,6 +6,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from functools import cache
+from hashlib import sha256
 from html import escape
 from http.client import HTTPException
 import json
@@ -29,6 +30,7 @@ from fm350 import resolve_build as resolve_fm350_build
 from fullcone import discover_batches, resolve_batch, source_id as fullcone_source_id, target_kernel
 from immortalwrt_feed import SOURCE_TREES as IMMORTALWRT_SOURCES, resolve_immortalwrt_build
 from owut import resolve_build as resolve_owut_build
+from snapshot_builds import assemble as assemble_snapshots, update_records
 
 
 APK_IMAGE = "mirror.gcr.io/library/alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b"
@@ -41,6 +43,12 @@ PACKAGE_NAME_SPEC = '${name}-${hash}.apk'
 CHANNELS = ("release", "snapshot")
 SOURCE_ERRORS = (ValueError, LookupError, TypeError, OSError, EOFError, HTTPException,
                  tarfile.TarError, subprocess.CalledProcessError)
+SUPPLEMENTS = {
+    "build:fm350": "LianXia233/luci-app-fm350",
+    "snapshot:build:fm350": "LianXia233/luci-app-fm350",
+    REPOSITORY: BARK_CRYPTO_UPSTREAM,
+    f"snapshot:{REPOSITORY}": BARK_CRYPTO_UPSTREAM,
+}
 
 
 def package_names(release):
@@ -56,6 +64,8 @@ def source_channels(source, release_version):
     release = source.release
     if not release:
         return ()
+    if "channels" in source.config:
+        return tuple(source.config["channels"])
     if batch := release.get("fullcone"):
         version = batch["version"]
     elif "owut_channel" in release:
@@ -242,7 +252,8 @@ def write_site_home(site, releases, feeds, failed, release_version):
     for item in releases:
         repo, tag = item["repository"], item["tag"]
         if batch := item.get("fullcone"):
-            url = f"https://github.com/{repo}/releases/tag/{quote(tag, safe='')}"
+            module_tag = item.get("builds", {}).get(f"fullcone-module:{batch['arch']}", tag)
+            url = f"https://github.com/{repo}/releases/tag/{quote(module_tag, safe='')}"
             channel = "snapshot" if batch["version"] == "SNAPSHOT" else "release"
             path = quote(package_index_path(channel, batch["arch"]).as_posix())
             label = f"OpenWrt {batch['version']} · {batch['target']} · {batch['revision']}"
@@ -251,6 +262,14 @@ def write_site_home(site, releases, feeds, failed, release_version):
                 f' · <a href="{escape(path)}/packages.adb">APK 索引</a>'
                 f' · <a href="{escape(url)}">上游发布</a></li>'
             )
+            continue
+        if builds := item.get("builds"):
+            label = "、".join(package_names(item))
+            links = " · ".join(
+                f'<a href="https://github.com/{escape(repo)}/releases/tag/{quote(build, safe="")}">{escape(slot)}</a>'
+                for slot, build in sorted(builds.items())
+            )
+            release_links.append(f'<li>{escape(label)} · {links}</li>')
             continue
         if "source_commit" in item:
             url = quote(source_archive_path(item))
@@ -433,6 +452,67 @@ def resolve_sources(previous, work, release_version):
     return sources
 
 
+def cached_sources(previous, kernels):
+    sources = []
+    for release in previous["releases"]:
+        if release["source_id"].startswith("snapshot:"):
+            continue
+        batch = release.get("fullcone", {})
+        if batch.get("channel") == "main" and kernels.get(batch["arch"], batch["kernel"]) != batch["kernel"]:
+            continue
+        sources.append(Source(release["source_id"], {"repository": release["repository"], "channels":
+                              previous["channels"][release["source_id"]]}, release, release=release))
+    return sources
+
+
+def snapshot_sources(sources, previous, records, upstream, release_version):
+    old = {release["source_id"]: release for release in previous.get("releases", [])}
+    managed = []
+    for family, arch, members in assemble_snapshots(records, upstream):
+        source_id = f"snapshot:fullcone:{arch}" if arch else f"snapshot:{family}"
+        assets = []
+        tags = {}
+        for identity, recipe in members:
+            record = records[identity]
+            tags[identity] = record["tag"]
+            for package in record["packages"]:
+                asset = {**record["assets"][package["file"]], "apk_name": package["name"],
+                         "apk_info": {key: package[key] for key in ("name", "arch", "version")}}
+                if package["depends"]:
+                    asset["apk_info"]["depends"] = package["depends"]
+                arches = [arch] if arch else recipe.get("shared", [record["arch"]])
+                assets.extend({**asset, "apk_arch": selected} for selected in arches)
+        tag = sha256(json.dumps(tags, sort_keys=True).encode()).hexdigest()[:16]
+        release = {"repository": REPOSITORY, "source_id": source_id, "tag": f"snapshot-{family}-{tag}",
+                   "packages": sorted({asset["apk_name"] for asset in assets}), "builds": tags}
+        last = old.get(source_id)
+        if family == "fullcone":
+            module = records[f"fullcone-module:{arch}"]
+            release["fullcone"] = {"channel": "main", "version": "SNAPSHOT",
+                                   **{key: module[key] for key in ("arch", "target", "revision", "kernel")}}
+            if last and last["fullcone"]["kernel"] != module["kernel"]:
+                last = None
+        managed.append(Source(source_id, {"repository": REPOSITORY, "channels": ("snapshot",),
+                                          "replaces": (family, arch)}, last, release=release, assets=assets))
+    return sources + managed
+
+
+def use_snapshot_replacements(sources, release_version):
+    # Legacy sources continue supplying the formal release during migration.
+    replacements = {tuple(source.config["replaces"]) for source in sources
+                    if source.release and "replaces" in source.config}
+    for source in sources:
+        family = "smartdns" if source.id == "Aethersailor/smartdns-openwrt-build:release" else source.id
+        batch = (source.release or {}).get("fullcone", {})
+        arch = batch.get("arch") if batch.get("channel") == "main" else None
+        if arch:
+            family = "fullcone"
+        if (family, arch) in replacements:
+            source.config = {**source.config, "channels": tuple(
+                channel for channel in source_channels(source, release_version) if channel != "snapshot"
+            )}
+
+
 def stage_source(site, source, raw, workers):
     raw.mkdir(exist_ok=True)
     owners, entries, archive_paths = {}, [], {}
@@ -454,8 +534,9 @@ def stage_source(site, source, raw, workers):
         missing = set(package_names(source.release)) - {name for _, name, _, _ in entries}
         if missing:
             raise ValueError(f"Missing APKs: {sorted(missing)}")
-        if "fullcone" in source.release:
-            public_key = ROOT / "keys/openwrt-fullcone.pem"
+        if "fullcone" in source.release or source.id.startswith("snapshot:"):
+            key_name = "aethersailor-feed.pem" if source.id.startswith("snapshot:") else "openwrt-fullcone.pem"
+            public_key = ROOT / "keys" / key_name
             copyfile(public_key, raw / public_key.name)
             apk(site, "--keys-dir", f"/feed/{raw.relative_to(site).as_posix()}", "verify",
                 *(f"/feed/{path.relative_to(site).as_posix()}" for _, _, _, path in entries))
@@ -501,13 +582,16 @@ def current_state(sources, previous, fingerprint, release_version):
         "openwrt_release": release_version,
         "package_name_spec": PACKAGE_NAME_SPEC,
         "releases": [source.release for source in active],
+        "channels": {source.id: source_channels(source, release_version) for source in active},
         "failed_sources": sorted(source.id for source in sources if source.failed),
         "inputs": {s.id: previous.get("inputs", {}).get(s.id) if s.failed else fingerprint for s in active},
     }
 
 
 def matches_previous(state, previous):
-    return (all(state[key] == previous.get(key) for key in ("generator", "openwrt_release", "package_name_spec", "inputs"))
+    return (all(state[key] == previous.get(key) for key in ("generator", "openwrt_release", "package_name_spec", "inputs",
+                                                           "snapshot_builds", "snapshot_upstream"))
+            and {key: list(value) for key, value in state["channels"].items()} == previous.get("channels")
             and [logical_release(r) for r in state["releases"]]
             == [logical_release(r) for r in previous.get("releases", [])])
 
@@ -548,7 +632,7 @@ def claim_packages(sources, previous):
             for owner, other_arch, other_version in owners[name]:
                 if owner == source.id:
                     continue
-                if {owner, source.id} == {"LianXia233/luci-app-fm350", "build:fm350"}:
+                if SUPPLEMENTS.get(owner) == source.id or SUPPLEMENTS.get(source.id) == owner:
                     continue
                 if (arch == other_arch and version == other_version) or (arch != other_arch and "noarch" in (arch, other_arch)):
                     conflict = f"{name} conflicts with {owner} for {arch}"
@@ -570,7 +654,7 @@ def claim_packages(sources, previous):
 def collect_packages(site, sources, previous, workers, release_version):
     feeds = {channel: defaultdict(list) for channel in CHANNELS}
     packages = {}
-    native_fm350 = set()
+    native = defaultdict(set)
     snapshots = {}
     for index, source in enumerate(sources):
         channels = source_channels(source, release_version)
@@ -586,9 +670,9 @@ def collect_packages(site, sources, previous, workers, release_version):
                 stage_source(site, source, site / ".incoming" / str(index), workers)
         packages[source.id] = source.entries
         for arch, name, version, path in source.entries:
-            if source.id == "LianXia233/luci-app-fm350":
-                native_fm350.add((arch, name))
-            if source.id != "build:fm350" or (arch, name) not in native_fm350:
+            if source.id in SUPPLEMENTS.values():
+                native[source.id].add((arch, name))
+            if (arch, name) not in native[SUPPLEMENTS.get(source.id)]:
                 for channel in channels:
                     feeds[channel][arch].append((name, version, path))
         if "source_commit" in source.release:
@@ -663,14 +747,26 @@ def publish(site, sources, previous, state, key, workers):
     print(f"Published candidate: {len(blobs)} unique APKs, {indexes} signed indexes, {size:,} bytes")
 
 
-def build(output, force, work):
+def build(output, force, work, plan=None):
     signing_key = os.environ.pop("APK_SIGNING_KEY", None)
     public_key = ROOT / "keys/aethersailor-feed.pem"
     previous = read_state(PUBLISHED_FEED, public_key, work)
-    release_version = stable_version(OPENWRT_DOWNLOADS)
-    sources = resolve_sources(previous, work, release_version)
+    hourly = plan is not None and not plan["regular"] and "channels" in previous
+    release_version = previous["openwrt_release"] if hourly else stable_version(OPENWRT_DOWNLOADS)
+    sources = cached_sources(previous, plan["kernels"]) if hourly else resolve_sources(previous, work, release_version)
+    records = previous.get("snapshot_builds", {})
+    upstream = previous.get("snapshot_upstream", [])
+    if plan is not None:
+        upstream = plan["upstream"]
+        records = update_records(records, plan["wanted"], upstream)
+    if records:
+        sources = snapshot_sources(sources, previous, records, upstream, release_version)
     fingerprint = generator_digest(ROOT, CATALOG)
-    state = current_state(sources, previous, fingerprint, release_version)
+    def state_from_sources():
+        return {**current_state(sources, previous, fingerprint, release_version),
+                "snapshot_builds": records, "snapshot_upstream": upstream}
+
+    state = state_from_sources()
     if not force and matches_previous(state, previous):
         print("Published APKs already match the configured sources.")
         report_health(sources)
@@ -691,13 +787,14 @@ def build(output, force, work):
                 stage_source(site, source, incoming / str(index), workers)
             except SOURCE_ERRORS as error:
                 source.fallback(error)
+        use_snapshot_replacements(sources, release_version)
         for channel in CHANNELS:
             claim_packages([source for source in sources if channel in source_channels(source, release_version)],
                            previous)
         report_health(sources)
         if not previous and any(s.failed for s in sources):
             raise ValueError("Cannot bootstrap trusted state while configured sources are unavailable")
-        state = current_state(sources, previous, fingerprint, release_version)
+        state = state_from_sources()
         if not force and matches_previous(state, previous):
             print("No package changes to deploy.")
             return
@@ -714,11 +811,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--force", action="store_true", help="Rebuild an unchanged feed")
+    parser.add_argument("--snapshot-plan", type=Path)
     args = parser.parse_args()
     output = args.output.resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".apk-feed-", dir=output.parent) as temp:
-        build(output, args.force, Path(temp))
+        plan = json.loads(args.snapshot_plan.read_text(encoding="utf-8")) if args.snapshot_plan else None
+        build(output, args.force, Path(temp), plan)
 
 
 if __name__ == "__main__":

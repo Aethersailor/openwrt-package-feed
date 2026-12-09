@@ -81,7 +81,7 @@
     },
     {
       "repository": "zzsj0928/pushbot-bark-crypto",
-      "apk_asset_pattern": "pushbot-bark-crypto-[0-9.]+-r[0-9]+_(?!aarch64_generic\\.apk)[a-z0-9_.-]+\\.apk"
+      "apk_asset_pattern": "pushbot-bark-crypto-[0-9.]+-r[0-9]+_[a-z0-9_.-]+\\.apk"
     },
     {
       "repository": "smthdagg/luci-app-wificalling-gateway"

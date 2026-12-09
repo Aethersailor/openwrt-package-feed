@@ -9,6 +9,9 @@ on:
         default: false
   workflow_call:
     inputs:
+      snapshot_plan:
+        type: boolean
+        default: false
       force:
         type: boolean
         default: false
@@ -36,6 +39,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: inputs.snapshot_plan
+        with:
+          name: snapshot-plan
       - name: Check for releases and build signed feed
         id: feed
         env:
@@ -47,6 +54,9 @@ jobs:
           args=()
           if [[ "$FORCE_REBUILD" == true ]]; then
             args+=(--force)
+          fi
+          if [[ -f snapshot-plan.json ]]; then
+            args+=(--snapshot-plan snapshot-plan.json)
           fi
           python3 scripts/build-feed.py site "${args[@]}"
           if [[ -f site/release-state.json ]]; then

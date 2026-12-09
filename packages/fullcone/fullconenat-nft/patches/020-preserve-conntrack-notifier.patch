@@ -1,0 +1,29 @@
+Subject: nft_fullcone: preserve ctnetlink on stock OpenWrt kernels
+
+A false ownership flag lets nft rule teardown clear an occupied conntrack
+notifier slot. Preserve the registered notifier and let FullCone use its
+existing lookup-based mapping cleanup when the slot is taken.
+
+Based on https://github.com/immortalwrt/immortalwrt/issues/2496
+
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -159,6 +159,8 @@
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+ 		if (!READ_ONCE(ctx->net->ct.nf_conntrack_event_cb)) {
+ 			nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
++		} else {
++			register_ct_notifier_ret = -EBUSY;
+ 		}
+ #else
+ 		register_ct_notifier_ret = nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
+@@ -249,7 +251,8 @@
+ 	if (module_refer_count == 0) {
+ 		if (ct_event_notifier_registered) {
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+-			nf_conntrack_unregister_notifier(ctx->net);
++			if (rcu_access_pointer(ctx->net->ct.nf_conntrack_event_cb) == &ct_event_notifier)
++				nf_conntrack_unregister_notifier(ctx->net);
+ #else
+ 			nf_conntrack_unregister_notifier(ctx->net, &ct_event_notifier);
+ #endif

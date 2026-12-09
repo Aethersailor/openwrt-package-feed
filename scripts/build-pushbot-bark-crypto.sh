@@ -5,11 +5,19 @@ source_commit=$1
 version=$2
 output=$(realpath -m "$3")
 work=$(mktemp -d "${RUNNER_TEMP:?}/pushbot-bark-crypto-sdk-XXXXXX")
+trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 
 package=pushbot-bark-crypto
 arch=aarch64_generic
 target=https://downloads.immortalwrt.org/snapshots/targets/rockchip/armv8
+mkdir sdk
+if [[ -n ${OPENWRT_SDK:-} ]]; then
+    sdk=${OPENWRT_SDK##*/}
+    snapshot=${OPENWRT_SDK_REVISION:?}
+    sdk_digest=${OPENWRT_SDK_SHA256:?}
+    tar --zstd -xf "$OPENWRT_SDK" --strip-components=1 -C sdk
+else
 curl -fsSL --retry 3 -O "$target/sha256sums"
 sdk=$(awk '$2 ~ /^\*immortalwrt-sdk-rockchip-armv8_.*\.Linux-x86_64\.tar\.zst$/ {print substr($2, 2); exit}' sha256sums)
 test -n "$sdk"
@@ -18,9 +26,9 @@ awk -v name="*$sdk" '$2 == name || $2 == "*version.buildinfo"' sha256sums | sha2
 snapshot=$(cat version.buildinfo)
 sdk_digest=$(awk -v name="*$sdk" '$2 == name {print $1}' sha256sums)
 
-mkdir sdk
 tar --zstd -xf "$sdk" --strip-components=1 -C sdk
 rm -- "$sdk"
+fi
 mkdir -p "sdk/package/$package"
 curl -fsSL --retry 3 "https://codeload.github.com/zzsj0928/$package/tar.gz/$source_commit" |
     tar -xz --strip-components=1 -C "sdk/package/$package"
