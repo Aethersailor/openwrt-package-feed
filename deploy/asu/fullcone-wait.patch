@@ -29,7 +29,24 @@
 +from fullcone_wait import uses_fullcone, wait_for_module
 
  from asu.build_request import BuildRequest
-@@ -572,4 +574,7 @@
+@@ -380,5 +382,15 @@
+
+         # Check if all requested packages are in the manifest
+-        if err := check_manifest(manifest, build_request.packages_versions):
++        checked_manifest = manifest
++        if build_request.packages_versions.keys() - manifest.keys() and uses_fullcone(build_request):
++            # STRIP_ABI omits suffixes such as libnftnl11. Query the same installed APK database.
++            rc, raw, stderr = run_cmd(container, [
++                "make", "-s", "--no-print-directory", f"PROFILE={build_request.profile}",
++                "--eval", "fullcone-manifest: ; @$(call package_manifest,$(TARGET_DIR),)", "fullcone-manifest",
++            ])
++            if rc:
++                report_error(job, stderr)
++            checked_manifest = {**manifest, **parse_manifest(raw)}
++        if err := check_manifest(checked_manifest, build_request.packages_versions):
+             report_error(job, err)
+
+@@ -572,4 +584,7 @@
  def build(build_request: BuildRequest, job=None):
      try:
 +        if uses_fullcone(build_request):
