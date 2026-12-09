@@ -32,6 +32,7 @@ fi
 mkdir -p "sdk/package/$package"
 curl -fsSL --retry 3 "https://codeload.github.com/zzsj0928/$package/tar.gz/$source_commit" |
     tar -xz --strip-components=1 -C "sdk/package/$package"
+sed -i -E "s/^PKG_RELEASE:=[0-9]+$/PKG_RELEASE:=${version##*-r}/" "sdk/package/$package/Makefile"
 
 cd sdk
 ./scripts/feeds update base

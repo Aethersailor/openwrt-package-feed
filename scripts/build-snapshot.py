@@ -101,7 +101,11 @@ def package_group(task, sdk, files, destination):
     destination.mkdir()
     packages = []
     for name in task["outputs"]:
-        file, = [path for path in files.glob("*.apk") if re.fullmatch(rf"{re.escape(name)}-[0-9].*\.apk", path.name)]
+        if task["builder"] == "immortalwrt-tools":
+            file = files / f"{name}-{sdk['arch']}.apk"
+        else:
+            file, = [path for path in files.glob("*.apk")
+                     if re.fullmatch(rf"{re.escape(name)}-[0-9].*\.apk", path.name)]
         info = json.loads(apk(files, "adbdump", "--format", "json", f"/packages/{file.name}"))["info"]
         arch = info["arch"]
         if info["name"] != name or arch not in ("noarch", sdk["arch"]) or (task.get("shared") and arch != "noarch"):
@@ -109,7 +113,7 @@ def package_group(task, sdk, files, destination):
         depends = info.get("depends", [])
         if task["name"] == "fullcone-module" and [d for d in depends if d.startswith("kernel")] != [f'kernel={sdk["kernel"]}']:
             raise ValueError(f"Incorrect kernel dependency in {file.name}")
-        filename = re.sub(r"[^a-zA-Z0-9._-]", ".", file.name)
+        filename = re.sub(r"[^a-zA-Z0-9._-]", ".", f"{name}-{info['version']}.apk")
         output = destination / filename
         shutil.copyfile(file, output)
         packages.append({"file": filename, "name": name, "arch": arch,

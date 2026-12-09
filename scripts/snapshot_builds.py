@@ -2,6 +2,7 @@
 
 import argparse
 from collections import defaultdict
+from functools import cache
 from hashlib import sha256
 from http.client import HTTPException
 import json
@@ -51,6 +52,24 @@ def tree(repo, path, commit):
 
 def makefile(repo, path, commit):
     return download(f"https://raw.githubusercontent.com/{repo}/{commit}/{path}/Makefile").decode()
+
+
+@cache
+def runtime_abi_changes(commit, name):
+    # The current APKs link against libopenssl3, libmnl0 and jansson4.
+    if name in ("smartdns-core", "bark"):
+        version = smartdns.make_value(makefile(OPENWRT, "package/libs/openssl", commit), "PKG_VERSION")
+        major = version.split(".", 1)[0]
+        return [] if major == "3" else [f"libopenssl{major}"]
+    if name == "fullcone-nft":
+        changes = []
+        for library, previous in (("libmnl", "0"), ("jansson", "4")):
+            recipe = makefile(OPENWRT, f"package/libs/{library}", commit)
+            abi = re.search(r"^\s+ABI_VERSION\s*:?=\s*(\d+)", recipe, re.MULTILINE)
+            if abi and abi[1] != previous:
+                changes.append(f"{library}{abi[1]}")
+        return changes
+    return []
 
 
 def fingerprint(inputs):
@@ -160,7 +179,10 @@ def fingerprints_for(name, recipe, item, current):
         paths += ["packages/fullcone/luci-app-fullcone/**/*"]
         paths = [path for pattern in paths for path in
                  (p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern) if p.is_file())]
-    return fingerprint([item["identity"], current["target"], recipe, packaging_digest(*paths)])
+    inputs = [item["identity"], current["target"], recipe, packaging_digest(*paths)]
+    if changes := runtime_abi_changes(current["commit"], name):
+        inputs.append(changes)
+    return fingerprint(inputs)
 
 
 def make_plan(regular, state):
@@ -201,7 +223,11 @@ def make_plan(regular, state):
                 continue
             upstream.discard(identity)
             current = profiles[arch]
-            key = fingerprints_for(name, recipe, candidate, current)
+            try:
+                key = fingerprints_for(name, recipe, candidate, current)
+            except DISCOVERY_ERRORS as error:
+                print(f"Deferred {identity}: {error}", file=sys.stderr)
+                continue
             tag = f"snapshot-build-{name}-{arch}-{key[:20]}"
             if previous.get(identity, {}).get("tag") == tag:
                 continue
@@ -251,7 +277,7 @@ def update_records(previous, requested, upstream):
     return records
 
 
-def assemble(records, upstream):
+def assemble(records, upstream, active_kernels):
     config = catalog()
     recipes = config["recipes"]
     candidates = defaultdict(list)
@@ -272,11 +298,11 @@ def assemble(records, upstream):
                     continue
                 module = records[slot("fullcone-module", arch)]
                 try:
-                    current = profile(target, arch)
+                    kernel = profile(target, arch)["kernel"]
                 except DISCOVERY_ERRORS as error:
                     print(f"Deferred FullCone selection for {target}: {error}", file=sys.stderr)
-                    continue
-                if module["kernel"] == current["kernel"]:
+                    kernel = active_kernels.get(arch)
+                if module["kernel"] == kernel:
                     yield family, arch, selected
         elif members and all(identity in records for identity, _ in members):
             if family == "smartdns":

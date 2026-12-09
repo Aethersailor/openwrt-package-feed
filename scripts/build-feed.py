@@ -403,7 +403,7 @@ def resolve_fullcone_sources(config, old, release_version):
     return sources
 
 
-def resolve_sources(previous, work, release_version):
+def resolve_sources(previous, work, release_version, reuse_local=False):
     old = {release["source_id"]: release for release in previous.get("releases", [])}
     sources = []
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
@@ -417,6 +417,20 @@ def resolve_sources(previous, work, release_version):
         except SOURCE_ERRORS as error:
             source.fallback(error)
         sources.append(source)
+
+    if reuse_local:
+        # During migration these are the existing formal-release artifacts.
+        # Their Snapshot replacements are selected from the verified build records.
+        local = {f"immortalwrt:{name}" for name in IMMORTALWRT_SOURCES}
+        local.update(build_resolvers({}))
+        for release in old.values():
+            source_id = release["source_id"]
+            if source_id in local:
+                sources.append(Source(source_id, {"repository": release["repository"], "channels":
+                                      previous["channels"][source_id]}, release, release=release))
+        if config := catalog.get("openwrt_fullcone"):
+            sources.extend(resolve_fullcone_sources(config, old, release_version))
+        return sources
 
     if catalog.get("immortalwrt_tools"):
         try:
@@ -454,21 +468,25 @@ def resolve_sources(previous, work, release_version):
 
 def cached_sources(previous, kernels):
     sources = []
+    pending = set(previous.get("failed_sources", []))
     for release in previous["releases"]:
         if release["source_id"].startswith("snapshot:"):
             continue
         batch = release.get("fullcone", {})
         if batch.get("channel") == "main" and kernels.get(batch["arch"], batch["kernel"]) != batch["kernel"]:
             continue
-        sources.append(Source(release["source_id"], {"repository": release["repository"], "channels":
-                              previous["channels"][release["source_id"]]}, release, release=release))
+        source_id = release["source_id"]
+        sources.append(Source(source_id, {"repository": release["repository"], "channels":
+                              previous["channels"][source_id]}, release, release=release, failed=source_id in pending))
     return sources
 
 
 def snapshot_sources(sources, previous, records, upstream, release_version):
     old = {release["source_id"]: release for release in previous.get("releases", [])}
+    active_kernels = {batch["arch"]: batch["kernel"] for release in old.values()
+                      if (batch := release.get("fullcone", {})).get("channel") == "main"}
     managed = []
-    for family, arch, members in assemble_snapshots(records, upstream):
+    for family, arch, members in assemble_snapshots(records, upstream, active_kernels):
         source_id = f"snapshot:fullcone:{arch}" if arch else f"snapshot:{family}"
         assets = []
         tags = {}
@@ -502,6 +520,8 @@ def use_snapshot_replacements(sources, release_version):
     replacements = {tuple(source.config["replaces"]) for source in sources
                     if source.release and "replaces" in source.config}
     for source in sources:
+        if "replaces" in source.config:
+            continue
         family = "smartdns" if source.id == "Aethersailor/smartdns-openwrt-build:release" else source.id
         batch = (source.release or {}).get("fullcone", {})
         arch = batch.get("arch") if batch.get("channel") == "main" else None
@@ -664,7 +684,7 @@ def collect_packages(site, sources, previous, workers, release_version):
             try:
                 restore_source(site, source, previous, workers)
             except SOURCE_ERRORS:
-                if source.failed:
+                if source.failed or source.assets is None:
                     raise
                 # Cached bytes disappeared while upstream is available.
                 stage_source(site, source, site / ".incoming" / str(index), workers)
@@ -753,7 +773,11 @@ def build(output, force, work, plan=None):
     previous = read_state(PUBLISHED_FEED, public_key, work)
     hourly = plan is not None and not plan["regular"] and "channels" in previous
     release_version = previous["openwrt_release"] if hourly else stable_version(OPENWRT_DOWNLOADS)
-    sources = cached_sources(previous, plan["kernels"]) if hourly else resolve_sources(previous, work, release_version)
+    reuse_local = (previous.get("snapshot_builds") and previous.get("channels")
+                   and previous["openwrt_release"] == release_version)
+    sources = cached_sources(previous, plan["kernels"]) if hourly else resolve_sources(
+        previous, work, release_version, reuse_local=reuse_local,
+    )
     records = previous.get("snapshot_builds", {})
     upstream = previous.get("snapshot_upstream", [])
     if plan is not None:
