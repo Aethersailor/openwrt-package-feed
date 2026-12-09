@@ -352,7 +352,7 @@ DNS 转发服务及其 LuCI 管理界面。同步上游为 OpenWrt 当前稳定�
 <details>
 <summary>SmartDNS · <code>smartdns</code></summary>
 
-分别同步 OpenWrt 最新稳定版和主线 SNAPSHOT 的 SmartDNS 本体、LuCI、简体中文包和独立的 WebUI，覆盖 `aarch64_generic` 与 `x86_64`。通过对应渠道的索引安装。 [构建仓库](https://github.com/Aethersailor/smartdns-openwrt-build)
+正式版和主线 SNAPSHOT 索引共用 SmartDNS 本体、LuCI、简体中文包和 WebUI。APK 由 OpenWrt 最新正式版的 SDK 构建，覆盖 `aarch64_generic` 与 `x86_64`。正式版滚动期间，SNAPSHOT 索引继续提供上一批已验证的 APK，直到新包可用。 [构建仓库](https://github.com/Aethersailor/smartdns-openwrt-build)
 
 </details>
 

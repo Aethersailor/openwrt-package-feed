@@ -71,7 +71,9 @@ def source_channels(source, release_version):
     if version == "SNAPSHOT":
         return ("snapshot",)
     if version in (release_version, release_version.rsplit(".", 1)[0]):
-        return ("release",)
+        return CHANNELS if source.config.get("include_snapshot") else ("release",)
+    if version and source.config.get("include_snapshot"):
+        return ("snapshot",)
     return ()
 
 
