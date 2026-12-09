@@ -525,12 +525,18 @@ def use_snapshot_replacements(sources, release_version):
         family = "smartdns" if source.id == "Aethersailor/smartdns-openwrt-build:release" else source.id
         batch = (source.release or {}).get("fullcone", {})
         arch = batch.get("arch") if batch.get("channel") == "main" else None
+        if source.id.startswith("fullcone:main:"):
+            target = source.id.removeprefix("fullcone:main:")
+            arch = source.config.get("targets", {}).get(target)
         if arch:
             family = "fullcone"
         if (family, arch) in replacements:
-            source.config = {**source.config, "channels": tuple(
+            channels = tuple(
                 channel for channel in source_channels(source, release_version) if channel != "snapshot"
-            )}
+            )
+            source.config = {**source.config, "channels": channels}
+            if not channels:
+                source.failed = False
 
 
 def stage_source(site, source, raw, workers):
