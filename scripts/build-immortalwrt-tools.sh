@@ -5,6 +5,7 @@ plan=$(realpath "$1")
 output=$(realpath -m "$2")
 arch=$3
 scripts=$(dirname "$(realpath "$0")")
+source "$scripts/sdk-feeds.sh"
 work=$(mktemp -d "${RUNNER_TEMP:?}/immortalwrt-tools-sdk-XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$output"
@@ -44,34 +45,42 @@ if ! python3 "$scripts/download_openwrt.py" "$sdk_url/$archive" "$archive"; then
     python3 "$scripts/download_openwrt.py" "$sdk_mirror/$archive" "$archive"
 fi
 awk -v name="*$archive" '$2==name || $2=="*version.buildinfo"' sha256sums | sha256sum -c -
+load_sdk_feed_pins "$sdk_url" "$work/sha256sums"
 sdk_revision=$(cat version.buildinfo)
 tar --zstd -xf "$archive" --strip-components=1 -C sdk
 rm -- "$archive"
 fi
 cd sdk
 
-./scripts/feeds update base packages luci
-./scripts/feeds install luci-base
-if [[ $target == x86/64 ]]; then
+mapfile -t sources < <(jq -r --arg arch "$arch" '.inputs.targets[$arch].sources[]' "$plan")
+feeds=(base)
+has_luci=false
+x86_autocore=false
+for name in "${sources[@]}"; do
+    if [[ $name == luci-app-* ]]; then has_luci=true; fi
+    if [[ $name == autocore && $target == x86/64 ]]; then x86_autocore=true; fi
+done
+if $x86_autocore; then feeds+=(packages); fi
+if $has_luci; then feeds+=(luci); fi
+write_sdk_feeds "${feeds[@]}"
+./scripts/feeds update -a
+if $has_luci; then
+    ./scripts/feeds install -p luci luci-base
+    mkdir -p package/immortal-luci/applications
+    ln -s ../../feeds/luci/luci.mk package/immortal-luci/luci.mk
+fi
+if $x86_autocore; then
     ./scripts/feeds install ethtool lm-sensors
 fi
-mkdir -p package/immortal-luci/applications
-ln -s ../../feeds/luci/luci.mk package/immortal-luci/luci.mk
 
-sources=()
+directories=()
 while IFS=$'\t' read -r name repository path commit; do
-    sources+=("$name")
     directory="package/$name"
     if [[ $path == applications/* ]]; then
         directory="package/immortal-luci/$path"
     fi
-    mkdir -p "$directory"
-    upstream_archive="$work/$name.tar.gz"
-    curl -fsSL --retry 3 "https://codeload.github.com/$repository/tar.gz/$commit" -o "$upstream_archive"
-    member="${repository##*/}-$commit/$path"
-    slashes=${member//[^\/]/}
-    tar -xzf "$upstream_archive" --strip-components="$(( ${#slashes} + 1 ))" -C "$directory" "$member"
-    rm -- "$upstream_archive"
+    directories+=("$directory")
+    fetch_recipe_tree "$repository" "$commit" "$path" "$directory"
 
     apk_version=$(jq -er --arg name "$name" '.versions[$name]' "$plan")
     # Use the same package version for the application and its translation.
@@ -97,18 +106,20 @@ CONFIG_TARGET_${target//\//_}=y
 EOF
 printf 'CONFIG_PACKAGE_%s=m\n' "${sources[@]}" >> .config
 make defconfig
-targets=()
-for name in "${sources[@]}"; do
-    grep -E "^CONFIG_PACKAGE_$name=[my]$" .config
-    targets+=("package/$name/compile")
-done
+if $has_luci; then
+    make -j"$(nproc)" V=s package/luci-base/host/compile
+    test -x staging_dir/hostpkg/bin/po2lmo
+fi
+test -f private-key.pem || openssl ecparam -name prime256v1 -genkey -noout -out private-key.pem
 # The SDK drops LuCI's hidden i18n options while generating .config.
 mapfile -t translations < <(jq -r --arg arch "$arch" '.inputs.targets[$arch].translations[]' "$plan")
 translation_config=()
 for name in "${translations[@]}"; do
     translation_config+=("CONFIG_PACKAGE_$name=m")
 done
-make -j"$(nproc)" V=s "${targets[@]}" "${translation_config[@]}"
+for i in "${!directories[@]}"; do
+    make -C "${directories[i]}" TOPDIR="$PWD" V=s "CONFIG_PACKAGE_${sources[i]}=m" "${translation_config[@]}" compile
+done
 
 apk="$PWD/staging_dir/host/bin/apk"
 local_apks=()

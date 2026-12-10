@@ -164,6 +164,10 @@ def fingerprints_for(name, recipe, item, current):
         "smartdns": ["scripts/build-smartdns.sh"],
         "owut": ["scripts/build-owut.sh", "patches/owut/*.patch", "patches/owut-package/*.patch"],
     }.get(recipe["builder"], [f"scripts/build-{recipe['builder']}.sh"])
+    if recipe["builder"] in ("smartdns", "immortalwrt-tools", "owut", "fm350", "pushbot-bark-crypto"):
+        paths.append("scripts/sdk-feeds.sh")
+    if name == "smartdns-ui":
+        paths.append("patches/smartdns-ui/*.patch")
     if name == "fullcone-module":
         paths += ["scripts/build-fullcone-module.sh", "packages/fullcone/fullconenat-nft/Makefile",
                   "packages/fullcone/fullconenat-nft/patches/*.patch"]

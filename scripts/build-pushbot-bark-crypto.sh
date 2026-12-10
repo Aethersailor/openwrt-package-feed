@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$(realpath "$0")")/sdk-feeds.sh"
 
 source_commit=$1
 version=$2
@@ -23,6 +24,7 @@ sdk=$(awk '$2 ~ /^\*immortalwrt-sdk-rockchip-armv8_.*\.Linux-x86_64\.tar\.zst$/ 
 test -n "$sdk"
 curl -fsSL --retry 3 -O "$target/$sdk" -O "$target/version.buildinfo"
 awk -v name="*$sdk" '$2 == name || $2 == "*version.buildinfo"' sha256sums | sha256sum -c -
+load_sdk_feed_pins "$target" "$work/sha256sums"
 snapshot=$(cat version.buildinfo)
 sdk_digest=$(awk -v name="*$sdk" '$2 == name {print $1}' sha256sums)
 
@@ -35,6 +37,7 @@ curl -fsSL --retry 3 "https://codeload.github.com/zzsj0928/$package/tar.gz/$sour
 sed -i -E "s/^PKG_RELEASE:=[0-9]+$/PKG_RELEASE:=${version##*-r}/" "sdk/package/$package/Makefile"
 
 cd sdk
+write_sdk_feeds base
 ./scripts/feeds update base
 ./scripts/feeds install -p base libopenssl
 cat > .config <<'EOF'

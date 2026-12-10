@@ -385,7 +385,7 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 
 ## 同步与发布
 
-普通包在北京时间 00:41 和 12:41 检查上游源码、构建配方和发布产物。
+普通包在北京时间 00:41 和 12:41 检查上游源码、构建配方和发布产物。实际构建时，base 跟随已验证 SDK 的目标提交，其他官方 feeds 按同批 `feeds.buildinfo` 固定提交，只拉取当前配方所需的 feeds。SmartDNS 的 LuCI 应用和中文包可以独立打包，两个架构共用一份。
 
 ASU 主机每 5 分钟读取两个目标的官方 SNAPSHOT 内核 ABI。如果签名软件源缺少匹配模块，主机通过仅获本仓库 Actions 写权限的 GitHub App 触发 FullCone 工作流。同一批构建在途时复用该任务，失败后逐步延长重试间隔。GitHub 每 12 小时也独立检查 FullCone 源码、补丁和内核 ABI。已构建的 ABI 产物保存在仓库 Release 中。[定时器](deploy/openwrt-feed-abi.timer) · [构建清单](builds.json)
 

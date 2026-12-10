@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$(realpath "$0")")/sdk-feeds.sh"
 
 plan=$(realpath "$1")
 output=$(realpath -m "$2")
@@ -27,6 +28,7 @@ test -n "$sdk"
 sdk_sha=$(awk -v name="*$sdk" '$2 == name {print $1}' sha256sums)
 curl --fail --silent --show-error --location --retry 3 -O "$target/$sdk" -O "$target/version.buildinfo"
 awk -v name="*$sdk" '$2 == name || $2 == "*version.buildinfo"' sha256sums | sha256sum -c -
+load_sdk_feed_pins "$target" "$work/sha256sums"
 snapshot=$(cat version.buildinfo)
 tar --zstd -xf "$sdk" --strip-components=1 -C sdk
 rm -- "$sdk"
@@ -42,6 +44,7 @@ cp "sdk/package/$package/rust/Cargo.lock" cargo.lock
 
 rustup target add aarch64-unknown-linux-musl
 cd sdk
+write_sdk_feeds base packages luci
 ./scripts/feeds update -a
 ./scripts/feeds install luci-base
 cat > .config <<'EOF'

@@ -5,6 +5,7 @@ plan=$(realpath "$1")
 output=$(realpath -m "$2")
 sdk=$(realpath -m "$3")
 repo=$(cd "$(dirname "$0")/.." && pwd)
+source "$repo/scripts/sdk-feeds.sh"
 work=$(dirname "$sdk")
 mkdir -p "$work" "$output"
 
@@ -16,6 +17,7 @@ if [[ ! -f "$sdk/rules.mk" ]]; then
     test -n "$sdk_archive"
     curl --fail --silent --show-error --location --retry 3 -O "$target/$sdk_archive" -O "$target/version.buildinfo"
     awk -v name="*$sdk_archive" '$2 == name || $2 == "*version.buildinfo"' sha256sums | sha256sum -c -
+    load_sdk_feed_pins "$target" "$work/sha256sums"
     mkdir -p "$sdk"
     tar --zstd -xf "$sdk_archive" --strip-components=1 -C "$sdk"
     rm -- "$sdk_archive"
@@ -26,10 +28,7 @@ package_release=$(jq -er .package_release "$plan")
 recipe_commit=$(jq -er .recipe_commit "$plan")
 expected="owut-$version.apk"
 recipe="$sdk/package/owut"
-curl --fail --silent --show-error --location --retry 3 \
-    "https://codeload.github.com/openwrt/packages/tar.gz/$recipe_commit" -o owut-recipe.tar.gz
-tar -xzf owut-recipe.tar.gz --strip-components=2 -C "$sdk/package" "packages-$recipe_commit/utils/owut"
-rm -- owut-recipe.tar.gz
+fetch_recipe_tree openwrt/packages "$recipe_commit" utils/owut "$recipe"
 sed -i -E "s/^PKG_RELEASE:=[0-9]+$/PKG_RELEASE:=$package_release/" "$recipe/Makefile"
 grep -Fx "PKG_RELEASE:=$package_release" "$recipe/Makefile"
 patch --fuzz=0 -p1 -d "$recipe" < "$repo/patches/owut-package/010-add-curl-dependency.patch"
@@ -39,7 +38,12 @@ for file in "$repo"/patches/owut/*.patch; do
 done
 
 cd "$sdk"
-./scripts/feeds update base packages luci
+if [[ -z ${OPENWRT_SDK_FEEDS:-} ]]; then
+    curl -fsSL --retry 3 "$target/sha256sums" -o "$work/sha256sums"
+    load_sdk_feed_pins "$target" "$work/sha256sums"
+fi
+write_sdk_feeds base packages
+./scripts/feeds update -a
 ./scripts/feeds install attendedsysupgrade-common curl rpcd ucode
 cat > .config <<'EOF'
 CONFIG_TARGET_x86=y

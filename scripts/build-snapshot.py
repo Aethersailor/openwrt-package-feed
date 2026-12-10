@@ -47,7 +47,8 @@ def compile_group(builder, tasks, sdk, state, work, output):
     output.mkdir()
     env = {
         **os.environ, "OPENWRT_SDK": sdk["archive"], "OPENWRT_SDK_REVISION": sdk["revision"],
-        "OPENWRT_SDK_SHA256": sdk["sha256"],
+        "OPENWRT_SDK_SHA256": sdk["sha256"], "OPENWRT_SDK_COMMIT": sdk["commit"],
+        "OPENWRT_SDK_FEEDS": sdk["feeds"],
     }
     args = [output]
     if builder == "smartdns":

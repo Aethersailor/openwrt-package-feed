@@ -1,0 +1,9 @@
+--- a/plugin/smartdns-ui/Makefile
++++ b/plugin/smartdns-ui/Makefile
+@@ -72,6 +72,0 @@
+-# check and install bindgen
+-IS_BINDGEN_INSTALL=$(shell which bindgen 2>/dev/null)
+-ifeq ($(IS_BINDGEN_INSTALL),)
+-  $(shell cargo install --force --locked bindgen-cli)
+-endif
+-
