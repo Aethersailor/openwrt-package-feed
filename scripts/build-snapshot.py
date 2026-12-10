@@ -146,8 +146,8 @@ def sign_records(root, key_dir):
             raise ValueError(f"Unexpected build identity {tag}")
         repo = os.environ["GITHUB_REPOSITORY"]
         gh = ["gh", "release"]
-        existing = subprocess.run([*gh, "view", tag, "--repo", repo, "--json", "isDraft", "--jq", ".isDraft"],
-                                  capture_output=True, text=True)
+        view = [*gh, "view", tag, "--repo", repo, "--json", "isDraft", "--jq", ".isDraft"]
+        existing = subprocess.run(view, capture_output=True, text=True)
         if existing.stdout.strip() == "false":
             continue
         for package in record["packages"]:
@@ -169,7 +169,12 @@ def sign_records(root, key_dir):
                             os.environ["GITHUB_SHA"], "--title", f"Snapshot {record['slot']}",
                             "--notes", f"OpenWrt {record['target']} {record['revision']}"], check=True)
         subprocess.run([*gh, "upload", tag, *refs, "--clobber", *files], check=True)
-        subprocess.run([*gh, "edit", tag, *refs, "--draft=false", "--latest=false"], check=True)
+        try:
+            subprocess.run([*gh, "edit", tag, *refs, "--draft=false", "--latest=false"], check=True)
+        except subprocess.CalledProcessError:
+            # GitHub can publish the release and still return HTTP 500.
+            if subprocess.check_output(view, text=True).strip() != "false":
+                raise
 
 
 def main():
