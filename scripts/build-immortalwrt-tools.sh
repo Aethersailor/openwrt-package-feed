@@ -138,6 +138,18 @@ for name in "${sources[@]}" "${translations[@]}"; do
         '
 done > "$work/packages.jsonl"
 
+if [[ " ${sources[*]} " == *" luci-app-cpufreq "* && " ${sources[*]} " != *" cpufreq "* ]]; then
+    # A LuCI-only update uses the cpufreq package already available to clients.
+    feed="https://aethersailor.github.io/openwrt-package-feed/openwrt/apk/snapshots/packages/$arch"
+    mkdir "$work/published-deps"
+    "$apk" --arch "$arch" --keys-dir "$scripts/../keys" --repositories-file /dev/null \
+        --repository "$feed/packages.adb" --no-cache fetch --output "$work/published-deps" cpufreq
+    dep=("$work/published-deps"/cpufreq-*.apk)
+    [[ ${#dep[@]} == 1 ]]
+    "$apk" --keys-dir "$scripts/../keys" verify "${dep[0]}"
+    local_apks+=("${dep[0]}")
+fi
+
 # Test the candidate with the corresponding official repositories.
 trees=(snapshots)
 [[ $version == SNAPSHOT ]] || trees=("releases/$version" snapshots)
