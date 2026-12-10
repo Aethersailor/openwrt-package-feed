@@ -44,7 +44,7 @@ cp "sdk/package/$package/rust/Cargo.lock" cargo.lock
 
 rustup target add aarch64-unknown-linux-musl
 cd sdk
-write_sdk_feeds base packages luci
+write_sdk_feeds base luci
 ./scripts/feeds update -a
 ./scripts/feeds install luci-base
 cat > .config <<'EOF'
@@ -57,7 +57,9 @@ CONFIG_PACKAGE_luci-app-fm350=m
 EOF
 make defconfig
 grep -Fx 'CONFIG_PACKAGE_luci-app-fm350=m' .config
-make "package/$package/compile" -j"$(nproc)" V=s
+# The USB drivers are runtime dependencies. The Rust backend links statically.
+test -f private-key.pem || openssl ecparam -name prime256v1 -genkey -noout -out private-key.pem
+make -j"$(nproc)" -C "package/$package" TOPDIR="$PWD" V=s compile
 cmp "$work/cargo.lock" "package/$package/rust/Cargo.lock"
 mapfile -t apks < <(find bin -type f -name "$expected")
 test "${#apks[@]}" -eq 1
