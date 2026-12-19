@@ -3,6 +3,7 @@ name: Check package feed updates
 on:
   schedule:
     - cron: '41 4,16 * * *'
+    - cron: '41 0-3,5-15,17-23 * * *'
   workflow_dispatch:
     inputs:
       scope:
@@ -22,6 +23,7 @@ permissions:
 
 jobs:
   fullcone:
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '41 4,16 * * *'
     uses: ./.github/workflows/build-snapshot.yml
     with:
       scope: fullcone
