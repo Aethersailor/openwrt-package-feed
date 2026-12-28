@@ -37,8 +37,11 @@ if $native; then
     mkdir "$feed/smartdns"
     makefile="$feed/smartdns/Makefile"
     curl -fLsS --retry 3 "https://raw.githubusercontent.com/pymumu/openwrt-smartdns/$recipe/Makefile" -o "$makefile"
+    # Use the Snapshot SDK's Rust toolchain and keep libstd linked into the plugin.
     sed -i -e "s/^PKG_RELEASE:=.*/PKG_RELEASE:=$core_revision/" \
         -e '/^PKG_BUILD_DEPENDS:=PACKAGE_smartdns-ui:rust\/host *$/d' \
+        -e 's|^include $(TOPDIR)/feeds/packages/lang/rust/rust-package\.mk$|include $(INCLUDE_DIR)/rust-package.mk|' \
+        -e '/^include $(INCLUDE_DIR)\/rust-package\.mk$/i RUST_PREFER_DYNAMIC:=0' \
         -e "/^define Package\/smartdns-ui$/a\  VERSION:=$ui_version" "$makefile"
     if $ui; then
         # The plugin's build.rs generates its bindings with the Rust library and libclang.
@@ -84,9 +87,6 @@ $native && select_package smartdns
 
 if $ui; then
     select_package smartdns-ui
-    RUSTUP_TOOLCHAIN=$(sed -n 's/^PKG_VERSION:=//p' feeds/packages/lang/rust/Makefile)
-    export RUSTUP_TOOLCHAIN
-    rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal --target "$(jq -r .rust <<< "$BUILD")"
     export NEXT_TELEMETRY_DISABLED=1
 fi
 if $build_luci; then

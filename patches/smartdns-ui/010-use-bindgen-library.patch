@@ -1,9 +1,17 @@
 --- a/plugin/smartdns-ui/Makefile
 +++ b/plugin/smartdns-ui/Makefile
-@@ -72,6 +72,0 @@
+@@ -72,14 +71,0 @@
 -# check and install bindgen
 -IS_BINDGEN_INSTALL=$(shell which bindgen 2>/dev/null)
 -ifeq ($(IS_BINDGEN_INSTALL),)
 -  $(shell cargo install --force --locked bindgen-cli)
+-endif
+-
+-ifneq ($(CARGO_BUILD_TARGET),)
+-  CARGO_BUILD_TARGET_INSTALL=$(shell rustup target list | grep $(CARGO_BUILD_TARGET) | grep installed)
+-  ifeq ($(CARGO_BUILD_TARGET_INSTALL),)
+-    # install target
+-    $(shell rustup target add $(CARGO_BUILD_TARGET))
+-  endif
 -endif
 -

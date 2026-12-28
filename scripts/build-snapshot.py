@@ -58,9 +58,8 @@ def compile_group(builder, tasks, sdk, state, work, output):
             pkg, = [row["outputs"][0] for row in tasks if row["name"] == f"smartdns-{component}"]
             item = sources[component]
             item["revision"] = previous_version(state, pkg, arch, item["version"], item["revision"])
-        rust = {"x86_64": "x86_64-unknown-linux-musl", "aarch64_generic": "aarch64-unknown-linux-musl"}
         env.update(SOURCES=json.dumps(sources), BUILD=json.dumps({
-            "sdk": sdk, "arch": arch, "rust": rust[arch], "components": components,
+            "sdk": sdk, "arch": arch, "components": components,
         }))
     elif builder == "fullcone":
         if [row["name"] for row in tasks] == ["fullcone-module"]:
