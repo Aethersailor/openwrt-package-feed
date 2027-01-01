@@ -63,6 +63,19 @@
       "apk_asset_pattern": "(?:mosdns|luci-app-mosdns|luci-i18n-mosdns-zh-cn|geo2txt|v2ray-geoip|v2ray-geosite)-[0-9].*\\.apk"
     },
     {
+      "repository": "hello-yunshu/yun-openwrt-packages",
+      "source_id": "yun:cloudflare-ip",
+      "architectures": [
+        "x86_64", "aarch64_generic", "aarch64_cortex-a53", "aarch64_cortex-a72",
+        "aarch64_cortex-a76", "arm_cortex-a7_neon-vfpv4", "arm_cortex-a15_neon-vfpv4",
+        "arm_cortex-a9", "arm_cortex-a9_vfpv3-d16", "mips_24kc", "mipsel_24kc"
+      ],
+      "runtime_architectures": [
+        "x86_64", "aarch64_generic", "aarch64_cortex-a53", "aarch64_cortex-a72",
+        "aarch64_cortex-a76", "arm_cortex-a7_neon-vfpv4"
+      ]
+    },
+    {
       "repository": "timsaya/openwrt-bandix"
     },
     {

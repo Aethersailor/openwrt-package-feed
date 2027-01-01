@@ -278,6 +278,22 @@ LuCI 主题与仪表盘可分别安装。主题和仪表盘的简体中文包分
 </details>
 
 <details>
+<summary>Cloudflare IP 优选与 Rill · <code>luci-app-cloudflare-ip</code></summary>
+
+安装 `luci-app-cloudflare-ip` 时，APK 会一并安装同版本的 `cloudflare-ip-mark-exec`。原生优选可单独运行。需要辅助排序时，另装 `rill-runtime` 和 `rill-runtime-manager`。[CFI 上游](https://github.com/hello-yunshu/luci-app-cloudflare-ip) · [Rill 上游](https://github.com/hello-yunshu/rill-openwrt-packages)
+
+| 软件包 | 收录架构 |
+|---|---|
+| CFI、Mark 执行器、Rill 管理组件 | `x86_64`、`aarch64_generic`、`aarch64_cortex-a53`、`aarch64_cortex-a72`、`aarch64_cortex-a76`、`arm_cortex-a7_neon-vfpv4`、`arm_cortex-a15_neon-vfpv4`、`arm_cortex-a9`、`arm_cortex-a9_vfpv3-d16`、`mips_24kc`、`mipsel_24kc` |
+| Rill 运行时 | `x86_64`、`aarch64_generic`、`aarch64_cortex-a53`、`aarch64_cortex-a72`、`aarch64_cortex-a76`、`arm_cortex-a7_neon-vfpv4` |
+
+每小时检查 [Yun 滚动 APK 索引](https://github.com/hello-yunshu/yun-openwrt-packages)，用[上游公钥](keys/yun/yun-feed.pem)验证索引并按索引校验包。CFI 和 Mark 同步更新，运行时和管理组件各自跟踪版本。上游暂时缺包或验证失败时保留上次成功发布的整组包。
+
+设备可通过系统软件包管理器从本源升级。Rill 管理组件内置的更新功能要求匹配固件版本的 Yun 源和公钥，仅启用本源时可能显示 `feed-not-configured`。
+
+</details>
+
+<details>
 <summary>Bandix · <code>luci-app-bandix</code></summary>
 
 按设备或接口查看实时流量、连接和历史统计。同步核心服务 `bandix`、LuCI 界面和简体中文包。[核心服务](https://github.com/timsaya/openwrt-bandix) · [LuCI 界面](https://github.com/timsaya/luci-app-bandix)

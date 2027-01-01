@@ -28,6 +28,7 @@ from feed_sources import VERSION_TAG, download_to, resolve_release, verified_ass
 from feed_state import file_info, generator_digest, read_state, restore_file, retain_previous, write_state
 from snapshot_builds import assemble as assemble_snapshots, catalog as build_catalog, update_records
 from snapshot_sdk import fullcone_targets
+from yun_feed import fetch_yun_packages, resolve_yun_feed
 
 
 APK_IMAGE = "mirror.gcr.io/library/alpine@sha256:28bd5fe8b56d1bd048e5babf5b10710ebe0bae67db86916198a6eec434943f8b"
@@ -258,7 +259,9 @@ def write_site_home(site, releases, feed, failed):
             label = item["packages"][0]
         elif "apk_repository_url" in item:
             url = item["apk_repository_url"]
-            label = f"ImmortalWrt {tag} · {item['source_id'].split(':', 1)[1]}"
+            label = tag
+            if item["source_id"].startswith("immortalwrt:"):
+                label = f"ImmortalWrt {tag} · {item['source_id'].split(':', 1)[1]}"
         else:
             url = f"https://github.com/{repo}/releases/tag/{quote(tag, safe='')}"
             label = f"{repo.split('/')[-1]} {tag}"
@@ -338,6 +341,8 @@ def resolve_sources(previous, work, cached):
             try:
                 if source_id == "build:bluetooth":
                     source.release, source.assets = resolve_bluetooth_build()
+                elif source_id == "yun:cloudflare-ip":
+                    source.release, source.assets = resolve_yun_feed(config, work, apk)
                 else:
                     source.release, source.assets = resolve_release(config, previous=source.previous,
                                                                   feed_url=PUBLISHED_FEED, work_dir=work)
@@ -391,6 +396,8 @@ def snapshot_sources(previous, records, upstream):
 def stage_source(site, source, raw, workers):
     raw.mkdir(exist_ok=True)
     owners, entries, archive_paths = {}, [], {}
+    if source.id == "yun:cloudflare-ip":
+        fetch_yun_packages(source.assets, apk, workers)
 
     def stage(asset):
         return stage_package(site, source.release, asset, source.config, raw)
